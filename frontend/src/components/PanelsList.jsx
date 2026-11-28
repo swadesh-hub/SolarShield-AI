@@ -3,7 +3,7 @@ import { api, fmt } from '../api.js'
 import Gauge from './Gauge.jsx'
 import { RiskBadge, Decision, Badge, Err, Loading } from './Common.jsx'
 
-export default function Overview({ onOpen }) {
+export default function PanelsList({ onOpen }) {
   const [panels, setPanels] = useState(null)
   const [err, setErr] = useState('')
   const [filter, setFilter] = useState('All')
@@ -17,7 +17,7 @@ export default function Overview({ onOpen }) {
   const count = r => panels.filter(p => r === 'All' || p.risk_class === r).length
   return (
     <>
-      <div className="row between wrap center"><h2>Panel overview</h2>
+      <div className="row between wrap center"><h2 className="sr-only">Panels</h2>
         <div className="row gap wrap center">
           <div className="seg" role="group" aria-label="Filter by risk">{['All', 'High', 'Medium', 'Low'].map(r => <button key={r} className={filter === r ? 'on' : ''} onClick={() => setFilter(r)}>{r} ({count(r)})</button>)}</div>
           <select value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort"><option value="loss">Sort: highest loss</option><option value="name">Sort: name</option></select>

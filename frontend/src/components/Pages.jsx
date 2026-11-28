@@ -3,7 +3,7 @@ import { api, fmt } from '../api.js'
 import { RiskBadge, Decision, Badge, Err, Loading } from './Common.jsx'
 import { useToast } from './Toast.jsx'
 
-const ALERT_LABEL = { high_risk: 'High risk', break_even: 'Break-even crossed', missing_data: 'Missing / late data', model_fallback: 'Model fallback' }
+const ALERT_LABEL = { high_risk: 'High risk', break_even: 'Break-even crossed', missing_data: 'Missing / late data', model_fallback: 'Model fallback', health_poor: 'Poor panel health' }
 
 /* ---------------- Alerts (IF-UI-5) ---------------- */
 export function Alerts() {
@@ -17,9 +17,9 @@ export function Alerts() {
   if (!rows) return <><Err e={err} /><Loading what="alerts" /></>
   return (
     <>
-      <div className="row between wrap center"><h2>Alerts</h2>
+      <div className="row between wrap center"><h2 className="sr-only">Alerts</h2>
         <div className="seg" role="group" aria-label="Alert status">{['active', 'resolved', 'all'].map(t => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)} ({rows.filter(a => t === 'all' || a.status === t).length})</button>)}</div></div><Err e={err} />
-      {!rows.filter(a => tab === 'all' || a.status === tab).length ? <p className="muted">No alerts. Open a panel and run a recommendation to generate checks.</p> : (
+      {!rows.filter(a => tab === 'all' || a.status === tab).length ? <p className="muted">✔ Nothing needs your attention right now. We will list any problems here, such as high dust levels, missing data or a poor health-check score.</p> : (
         <div className="table-wrap"><table>
           <thead><tr><th>Time</th><th>Panel</th><th>Type</th><th>Message</th><th>Status</th><th /></tr></thead>
           <tbody>{rows.filter(a => tab === 'all' || a.status === tab).map(a => (
@@ -52,7 +52,7 @@ export function History({ user, panels }) {
   }
   return (
     <>
-      <div className="row between wrap"><h2>Maintenance history</h2>
+      <div className="row between wrap"><h2 className="sr-only">Maintenance history</h2>
         <select value={pid} onChange={e => setPid(+e.target.value)} aria-label="Panel">{panels.map(p => <option key={p.panel_id} value={p.panel_id}>{p.name}</option>)}</select></div>
       <Err e={err} />{ok && <p className="okline" role="status">✔ {ok}</p>}
       {canLog && (
@@ -103,7 +103,7 @@ export function Reports({ panels }) {
   }
   return (
     <>
-      <h2>Reports</h2><Err e={err} />
+      <h2 className="sr-only">Reports</h2><Err e={err} />
       <div className="row gap wrap center">
         <label className="inline">Site<select value={site} onChange={e => setSite(+e.target.value)}>{sites.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
         <label className="inline">From<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>

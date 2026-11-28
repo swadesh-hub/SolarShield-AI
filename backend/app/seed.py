@@ -6,7 +6,7 @@ import json
 import sys
 from datetime import date, datetime, timedelta
 import numpy as np
-from . import config, ml, simulate, services
+from . import config, ml, simulate, services, thermal
 from .db import (init_db, SessionLocal, Base, engine, User, Site, Panel, WeatherRecord, OutputRecord, CleaningEvent,
                  CostConfig, UserPanelAccess)
 from .features import expected_energy_kwh
@@ -66,6 +66,7 @@ def build(reset=False):
         _load_sim(db, sim1, s1, p1); _load_sim(db, sim2, s2, p2)
         db.commit()
         v, m = train_pilot(db)
+        thermal.train(services.panel_frame(db, p1, services.get_config(db, s1.site_id)), p1.capacity_kwp)
         cut = int(len(sim1.expected) * 0.7)
         cmp_ = simulate.compare_strategies(sim1, cut, services.get_config(db, s1.site_id))
         config.MODEL_DIR.mkdir(exist_ok=True)

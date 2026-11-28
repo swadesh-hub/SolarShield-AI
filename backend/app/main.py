@@ -3,7 +3,7 @@ import csv
 import io
 import json
 from datetime import date, datetime, timedelta
-from typing import Optional, Dict
+from typing import Optional, Dict, List
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form, Query, Request
@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-from . import config, ml, services, ingestion, chatbot, security, vision
+from . import config, ml, services, ingestion, chatbot, security, vision, health, thermal, eco
 from .db import (get_db, init_db, SessionLocal, User, Site, Panel, Prediction, CleaningEvent, CostConfig, Alert,
                  OutputRecord)
 from .features import FEATURES, schema_check, risk_class
@@ -51,6 +51,7 @@ class PredictReq(BaseModel):
 class RecommendReq(BaseModel):
     panel_id: int
     horizon_days: int = Field(7, ge=1, le=14)
+    rain_override: Optional[List[float]] = Field(None, max_length=14, description="What-if rain forecast in mm per day (not stored)")
 
 
 class CleaningReq(BaseModel):
@@ -114,6 +115,8 @@ def _panel_summary(db, p, user_id=None):
                 latitude=site.latitude, longitude=site.longitude, risk_class=a.get("risk_class"),
                 current_loss_pct=a.get("current_loss_pct"), predicted_loss_pct=a.get("predicted_loss_pct"),
                 decision=a.get("decision"), confidence=a.get("confidence"), latest_data=a.get("as_of"),
+                reason=a.get("reason"), window_start=a.get("window_start"), window_end=a.get("window_end"),
+                value_rs=a.get("value_rs"), cost_rs=a.get("cost_rs"), recovered_kwh=a.get("recovered_kwh"),
                 data_quality=a.get("data_quality"), model_version=a.get("model_version"), fallback=a.get("fallback", False))
 
 
@@ -136,6 +139,64 @@ def series(panel_id: int, days: int = Query(90, ge=7, le=1095), db: Session = De
                          rainfall_mm=None if np.isnan(r["rainfall_obs"]) else float(r["rainfall_obs"]), flag=r["quality_flag"],
                          cleaned=d.date() in cl))
     return rows
+
+
+@app.get("/panels/{panel_id}/loss-breakdown")
+def loss_breakdown(panel_id: int, days: int = Query(90, ge=14, le=365), db: Session = Depends(get_db), u: User = Depends(security.current_user)):
+    """Thermal (heat) vs soiling loss split - XGBoost-corrected physics model."""
+    p = security.get_panel_or_error(db, u, panel_id)
+    cfg = services.get_config(db, p.site_id)
+    df = services.panel_frame(db, p, cfg)
+    b = thermal.load()
+    if b is None:
+        try:
+            b = thermal.train(df, p.capacity_kwp)
+        except ValueError as e:
+            raise HTTPException(503, str(e))
+    out = thermal.breakdown(df, p.capacity_kwp, cfg["tariff_rs_kwh"], b, days)
+    if out is None:
+        raise HTTPException(404, "No valid data to analyse")
+    return out
+
+
+@app.get("/sites/{site_id}/weather")
+def site_weather(site_id: int, db: Session = Depends(get_db), u: User = Depends(security.current_user)):
+    ids = security.accessible_panel_ids(db, u)
+    if site_id not in {p.site_id for p in db.query(Panel).filter(Panel.panel_id.in_(ids)).all()} if ids else True:
+        raise HTTPException(403, "You do not have access to this site")
+    site = db.get(Site, site_id)
+    out = services.weather_summary(db, site)
+    if not out:
+        raise HTTPException(404, "No weather data for this site")
+    return dict(out, site=dict(site_id=site.site_id, name=site.name, latitude=site.latitude, longitude=site.longitude))
+
+
+@app.get("/eco")
+def eco_impact(site_id: Optional[int] = None, from_: Optional[date] = Query(None, alias="from"), to: Optional[date] = None,
+               db: Session = Depends(get_db), u: User = Depends(security.current_user)):
+    """Money, water and CO2 saved vs a fixed 14-day schedule, plus washes postponed by the 72 h rain rule."""
+    ids = security.accessible_panel_ids(db, u)
+    mine = db.query(Panel).filter(Panel.panel_id.in_(ids)).all() if ids else []
+    sites = {p.site_id for p in mine}
+    if site_id is None:
+        if not sites:
+            raise HTTPException(404, "No site available")
+        site_id = sorted(sites)[0]
+    if site_id not in sites:
+        raise HTTPException(403, "You do not have access to this site")
+    to = to or date.today()
+    from_ = from_ or to - timedelta(days=365)
+    ps = [p for p in mine if p.site_id == site_id]
+    cfg = services.get_config(db, site_id)
+    events = {p.panel_id: [c.date for c in db.query(CleaningEvent).filter(CleaningEvent.panel_id == p.panel_id, CleaningEvent.date >= from_, CleaningEvent.date <= to).all()] for p in ps}
+    rain = {}
+    for p in ps:
+        rows = db.query(Prediction).filter(Prediction.panel_id == p.panel_id, Prediction.decision == "wait", Prediction.for_date >= from_, Prediction.for_date <= to + timedelta(days=14)).all()
+        rain[p.panel_id] = [r.for_date for r in rows if r.reason and r.reason.startswith("Wait: rain")]
+    rep = _report(db, site_id, from_, to)
+    out = eco.compute([(p.panel_id, p.name, p.capacity_kwp) for p in ps], events, cfg["cleaning_cost_rs"], rep["energy_recovered_kwh"], rain, from_, to)
+    out["site_id"] = site_id
+    return out
 
 
 # ---------- data ----------
@@ -181,7 +242,7 @@ def predict(req: PredictReq, db: Session = Depends(get_db), u: User = Depends(se
 @app.post("/recommend")
 def recommend(req: RecommendReq, db: Session = Depends(get_db), u: User = Depends(security.current_user)):
     p = security.get_panel_or_error(db, u, req.panel_id)
-    return services.assess(db, p, horizon_days=req.horizon_days, store=True, user_id=u.user_id)
+    return services.assess(db, p, horizon_days=req.horizon_days, store=req.rain_override is None, user_id=u.user_id, rain_override=req.rain_override)
 
 
 # ---------- history / cleaning ----------
@@ -362,6 +423,7 @@ def set_active(req: ActiveModelReq, u: User = Depends(security.require_roles("ad
 # ---------- photo check ----------
 @app.post("/vision/analyze")
 async def vision_analyze(file: UploadFile = File(...), panel_id: Optional[int] = Form(None), blend: bool = Form(True),
+                         kind: str = Form("visual"), full: bool = Form(False),
                          db: Session = Depends(get_db), u: User = Depends(security.current_user)):
     panel = security.get_panel_or_error(db, u, panel_id) if panel_id is not None else None
     content = await file.read()
@@ -375,6 +437,15 @@ async def vision_analyze(file: UploadFile = File(...), panel_id: Optional[int] =
     out = dict(visual=res, heatmap=vision.heatmap(im, cover), ai_notes=vision.llm_observations(im), estimate=True,
                disclaimer="Photo analysis is a rough visual colour check, not a measurement. Glare, shadows, clouds and white frames can mislead it. "
                           "The image is analysed in memory and is not stored.")
+    if kind not in ("visual", "thermal"):
+        raise HTTPException(400, "kind must be 'visual' or 'thermal'")
+    if full and (res["panel_detected"] or kind == "thermal"):  # multi-defect health check (dust, droppings, cracks, hotspots)
+        out["health"] = health.check(im, res["visual_loss_pct"], res["dust_coverage_pct"], kind)
+        out["health_engine"] = health.engine_info()
+        if panel is not None and out["health"]["score"] < 60:
+            services._alert(db, panel.panel_id, "health_poor", f"Photo health check scored {out['health']['score']}/100 ({out['health']['grade']}): "
+                            + ", ".join(sorted(out["health"]["counts"])) + ".")
+            db.commit()
     if not res["panel_detected"]:
         out["warning"] = "No clear panel area was found. Take a closer, well-lit photo of the glass, avoiding glare and shadows."
         return out
@@ -401,11 +472,23 @@ def chat(req: ChatReq, db: Session = Depends(get_db), u: User = Depends(security
         ctx.update(panel=dict(name=p.name, capacity_kwp=p.capacity_kwp), assessment=a, config=services.get_config(db, p.site_id))
         act_alerts = db.query(Alert).filter_by(panel_id=p.panel_id, status="active").order_by(Alert.ts.desc()).limit(5).all()
         ctx["active_alerts"] = [x.message for x in act_alerts]
+    if req.panel_id is not None:
+        try:
+            p_ = db.get(Panel, req.panel_id)
+            b_ = thermal.load()
+            if b_ is not None:
+                bd = thermal.breakdown(services.panel_frame(db, p_, services.get_config(db, p_.site_id)), p_.capacity_kwp, ctx["config"]["tariff_rs_kwh"], b_, 30)
+                ctx["loss_breakdown_30d"] = dict(bd["summary"], insight=bd["insight"]) if bd else None
+            ro = (ctx.get("assessment") or {}).get("rain_outlook")
+            if ro:
+                ctx["rain_outlook"] = {k: ro[k] for k in ("window_days", "rain_within_window", "delayed_by_rain", "resume_date", "water_saved_l", "cost_saved_rs")}
+        except Exception:
+            pass
     reg = ml.versions()
     ctx["model_metrics"] = (reg.get("versions", {}).get(reg.get("active")) or {}).get("metrics")
     return chatbot.answer(req.message, ctx, req.history)
 
 
 @app.get("/health")
-def health():
+def health_endpoint():
     return {"status": "ok", "llm_assistant": bool(config.ANTHROPIC_API_KEY)}

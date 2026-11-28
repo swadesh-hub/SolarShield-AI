@@ -29,7 +29,7 @@ def _project(loss0, rate, rain, n, thr, clean_at=None):
     return L
 
 
-def plan(loss0, rate, exp_daily_kwh, rain, cfg, horizon_days=7, benefit_days=None):
+def plan(loss0, rate, exp_daily_kwh, rain, cfg, horizon_days=7, benefit_days=None, _counterfactual=False):
     """Evaluate candidate cleaning days d = 0..horizon-1 (day 0 = first decision day).
 
     rain[j] is the forecast rainfall (mm) on day j. A candidate is feasible when
@@ -50,7 +50,7 @@ def plan(loss0, rate, exp_daily_kwh, rain, cfg, horizon_days=7, benefit_days=Non
         end = d + benefit_days
         e_rec = float(np.sum(exp_daily_kwh * (base[d:end] - cl[d:end]) / 100.0))
         value = e_rec * tariff
-        rain_block = any((j < len(rain) and rain[j] >= thr) for j in (d, d + 1))
+        rain_block = any((j < len(rain) and rain[j] >= thr) for j in range(d, d + config.RAIN_WINDOW_DAYS))   # rain within 72 h of the wash
         cands.append(dict(day=d, e_recovered_kwh=e_rec, value_rs=value, rain_block=rain_block,
                           feasible=(value >= cost and not rain_block)))
     feasible = [c for c in cands if c["feasible"]]
@@ -61,10 +61,13 @@ def plan(loss0, rate, exp_daily_kwh, rain, cfg, horizon_days=7, benefit_days=Non
                     e_recovered_kwh=c["e_recovered_kwh"], value_rs=c["value_rs"], cost_rs=cost,
                     breakeven_kwh=breakeven_kwh, rain_block=False, candidates=cands)
     best = max(cands, key=lambda c: c["value_rs"])
-    paying = [c for c in cands if c["value_rs"] >= cost]
+    # 'delayed by rain' = a wash WOULD be justified in a no-rain world, but the forecast changes the answer
+    rain_delay = False
+    if not _counterfactual and any(r >= thr for r in rain[: horizon_days + config.RAIN_WINDOW_DAYS]):
+        rain_delay = plan(loss0, rate, exp_daily_kwh, [], cfg, horizon_days, benefit_days, _counterfactual=True)["decision"] == "clean"
     return dict(decision="wait", start_day=None, end_day=None, e_recovered_kwh=best["e_recovered_kwh"],
                 value_rs=best["value_rs"], cost_rs=cost, breakeven_kwh=breakeven_kwh,
-                rain_block=bool(paying) and all(c["rain_block"] for c in paying), candidates=cands)
+                rain_block=rain_delay, candidates=cands)
 
 
 def estimate_rate(loss_series):
@@ -90,11 +93,11 @@ def explain(p, d0, rain, cfg, confidence, quality, fallback=False):
         start = d0 + timedelta(days=p["start_day"])
         when = "today" if p["start_day"] == 0 else f"from {start:%d %b}"
         return (f"Clean {when}: cleaning would recover an estimated {kwh:,.0f} kWh worth Rs {val:,.0f}, which is at least the "
-                f"cleaning cost of Rs {cost:,.0f}. No rain of {thr:g} mm or more is forecast around that date.")
+                f"cleaning cost of Rs {cost:,.0f}. No rain of {thr:g} mm or more is forecast within 72 hours of that date.")
     if p["rain_block"]:
         rain_days = [d0 + timedelta(days=j) for j, r in enumerate(rain) if r >= thr]
         when = f"{rain_days[0]:%d %b}" if rain_days else "soon"
-        return (f"Wait: rain of {thr:g} mm or more is forecast around {when}, which would partly clean the panels naturally, "
-                f"so a wash now could be wasted. Re-check after the rain.")
+        return (f"Wait: rain of {thr:g} mm or more is forecast around {when} (within 72 hours), which would partly clean the panels naturally, "
+                f"so a wash now could be wasted. Cleaning is delayed until after the rain; re-check then.")
     return (f"Wait: cleaning would recover only about {kwh:,.0f} kWh worth Rs {val:,.0f}, which is below the cleaning cost "
             f"of Rs {cost:,.0f} (break-even about {p['breakeven_kwh']:,.0f} kWh). Washing now would cost more than it saves.")

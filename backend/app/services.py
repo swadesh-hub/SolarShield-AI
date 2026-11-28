@@ -73,7 +73,7 @@ def _alert(db, panel_id, typ, msg):
         db.add(Alert(panel_id=panel_id, type=typ, message=msg, status="active"))
 
 
-def assess(db: Session, panel: Panel, horizon_days=7, store=True, user_id=None, df_override=None, loss_override=None):
+def assess(db: Session, panel: Panel, horizon_days=7, store=True, user_id=None, df_override=None, loss_override=None, rain_override=None):
     """Predict loss + risk and produce the cost-aware recommendation (UC-03)."""
     site = db.get(Site, panel.site_id)
     cfg = get_config(db, panel.site_id)
@@ -83,6 +83,11 @@ def assess(db: Session, panel: Panel, horizon_days=7, store=True, user_id=None, 
                     estimate=True, warnings=["No data"], assumptions={}, confidence=0.0, risk_class=None, predicted_loss_pct=None)
     as_of = df0.index[-1].date()
     fc, fc_src = rain_forecast(site, as_of)
+    if rain_override is not None:       # what-if: a user-supplied (simulated) forecast; never stored
+        fc = [max(0.0, float(x)) for x in rain_override][:14]
+        fc += [0.0] * (14 - len(fc))
+        fc_src = "simulated forecast (what-if)"
+        store = False
     df = panel_frame(db, panel, cfg, rain_next=fc[0]) if df_override is None else df_override
     last = df.iloc[-1]
     quality = float(last["quality"])
@@ -129,7 +134,25 @@ def assess(db: Session, panel: Panel, horizon_days=7, store=True, user_id=None, 
         proj = [dict(date=str(d0 + timedelta(days=i)), no_clean=round(float(base[i]), 2), if_cleaned=round(float(cl[i]), 2),
                      rain_mm=float(fc[i]) if i < len(fc) else 0.0) for i in range(n)]
     risk = pr["risk"]
-    res = dict(
+    thr = cfg["rain_threshold_mm"]
+    w = config.RAIN_WINDOW_DAYS
+    rain_days = [j for j, r_ in enumerate(fc) if r_ >= thr]
+    delayed = bool(plan and plan["decision"] == "wait" and plan["rain_block"])
+    resume = None
+    if plan and plan["decision"] == "clean" and plan["start_day"] > 0:      # wash moved to after the rain
+        cost_ = plan["cost_rs"]
+        if any(c["day"] < plan["start_day"] and c["rain_block"] and c["value_rs"] >= cost_ for c in plan["candidates"]):
+            delayed, resume = True, str(d0 + timedelta(days=plan["start_day"]))
+    if rain_days and resume is None:
+        for dd in range(rain_days[0] + 1, len(fc) + 1):
+            if not any((j < len(fc) and fc[j] >= thr) for j in range(dd, dd + w)):
+                resume = str(d0 + timedelta(days=dd)); break
+    outlook = dict(window_days=w, threshold_mm=thr, source=fc_src,
+                   days=[dict(date=str(d0 + timedelta(days=j)), rain_mm=float(fc[j]), heavy=bool(fc[j] >= thr)) for j in range(min(14, len(fc)))],
+                   rain_within_window=any(j < w for j in rain_days), delayed_by_rain=delayed, resume_date=resume,
+                   water_saved_l=round(panel.capacity_kwp * config.WATER_L_PER_KWP) if delayed else 0,
+                   cost_saved_rs=round(plan["cost_rs"]) if delayed else 0)
+    res = dict(rain_outlook=outlook, 
         panel_id=panel.panel_id, as_of=str(as_of), for_date=str(d0), estimate=True,   # NFR-14: always an estimate
         current_loss_pct=round(float(last["loss_ff"]), 2), predicted_loss_pct=round(pr["loss"], 2), risk_class=risk,
         confidence=round(conf, 2), model_version=pr["version"], fallback=pr["fallback"], data_quality=round(quality, 2),
@@ -159,3 +182,62 @@ def assess(db: Session, panel: Panel, horizon_days=7, store=True, user_id=None, 
             _alert(db, panel.panel_id, "model_fallback", warn or "Baseline model in use.")
         db.commit()
     return res
+
+
+_wx_cache = {}
+
+
+def _wmo(code):
+    """WMO weather code -> (label, icon)."""
+    if code is None: return "Unknown", "cloud"
+    if code == 0: return "Sunny", "sun"
+    if code in (1, 2): return "Partly cloudy", "partly"
+    if code == 3: return "Overcast", "cloud"
+    if code in (45, 48): return "Fog", "cloud"
+    if 51 <= code <= 67 or 80 <= code <= 82: return "Rain", "rain"
+    if 71 <= code <= 77 or code in (85, 86): return "Snow", "cloud"
+    if code >= 95: return "Thunderstorm", "storm"
+    return "Cloudy", "cloud"
+
+
+def weather_summary(db: Session, site: Site):
+    """Current conditions + 5-day outlook for the dashboard weather card (live Open-Meteo, else last stored record)."""
+    import time
+    hit = _wx_cache.get(site.site_id)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    out = None
+    if config.WEATHER_ENABLED:
+        try:
+            r = httpx.get("https://api.open-meteo.com/v1/forecast", timeout=3.5, params=dict(
+                latitude=site.latitude, longitude=site.longitude, timezone="Asia/Kolkata", forecast_days=5,
+                current="temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,cloud_cover,shortwave_radiation,weather_code",
+                daily="temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code"))
+            r.raise_for_status()
+            j = r.json(); c = j["current"]; d = j["daily"]
+            lab, ic = _wmo(c.get("weather_code"))
+            days = []
+            for i, t in enumerate(d["time"]):
+                dl, di = _wmo(d["weather_code"][i])
+                days.append(dict(date=t, tmax=round(d["temperature_2m_max"][i]), tmin=round(d["temperature_2m_min"][i]),
+                                 rain_mm=float(d["precipitation_sum"][i] or 0), label=dl, icon=di))
+            out = dict(live=True, source="Open-Meteo (live)", current=dict(
+                temp=round(c["temperature_2m"]), feels=round(c["apparent_temperature"]), humidity=round(c["relative_humidity_2m"]),
+                wind_kmh=round(c["wind_speed_10m"]), cloud=round(c["cloud_cover"]), irradiance=round(c["shortwave_radiation"]),
+                label=lab, icon=ic), days=days)
+        except Exception:
+            out = None
+    if out is None:        # offline: last stored daily record + rain forecast placeholder
+        last = db.query(WeatherRecord).filter_by(site_id=site.site_id).order_by(WeatherRecord.ts.desc()).first()
+        if not last:
+            return None
+        irr = last.irradiance_wm2 or 0
+        lab, ic = ("Sunny", "sun") if irr > 500 else (("Partly cloudy", "partly") if irr > 250 else ("Cloudy", "cloud"))
+        fc, _ = rain_forecast(site, last.ts, 5)
+        days = [dict(date=str(last.ts + timedelta(days=i + 1)), tmax=None, tmin=None, rain_mm=float(fc[i]),
+                     label="Rain" if fc[i] >= 1 else "Dry", icon="rain" if fc[i] >= 1 else "sun") for i in range(5)]
+        out = dict(live=False, source=f"last stored reading ({last.ts})", current=dict(
+            temp=round(last.temperature_c or 0), feels=None, humidity=round(last.humidity_pct or 0), wind_kmh=round((last.wind_ms or 0) * 3.6),
+            cloud=None, irradiance=round(irr), label=lab, icon=ic), days=days)
+    _wx_cache[site.site_id] = (time.time(), out)
+    return out

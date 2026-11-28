@@ -30,7 +30,7 @@ export default function Login({ onLogin }) {
   return (
     <main className="login">
       <form onSubmit={submit} className="card login-card">
-        <h1>☀ SolarShield AI</h1>
+        <img className="login-logo" src="/logo.png" alt="SolarShield AI" />
         <p className="muted">Predictive solar panel soiling &amp; maintenance</p>
         <label>Email<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="username" /></label>
         <label>Password<input type="password" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="current-password" /></label>

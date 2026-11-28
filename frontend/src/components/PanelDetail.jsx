@@ -2,17 +2,20 @@ import React, { useEffect, useState } from 'react'
 import { api, fmt } from '../api.js'
 import LineChart from './Charts.jsx'
 import WhatIf from './WhatIf.jsx'
+import LossBreakdown from './LossBreakdown.jsx'
+import RainScheduler from './RainScheduler.jsx'
 import Gauge, { CountUp } from './Gauge.jsx'
 import { useToast } from './Toast.jsx'
 import { RiskBadge, Decision, Badge, Err, Loading } from './Common.jsx'
 
-export default function PanelDetail({ panel, onBack, onAsk }) {
+export default function PanelDetail({ panel, onBack, onAsk, initialTab }) {
   const [rec, setRec] = useState(null)
   const [series, setSeries] = useState(null)
   const [horizon, setHorizon] = useState(7)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [range, setRange] = useState(90)
+  const [tab, setTab] = useState(initialTab || 'decision')
   const toast = useToast()
 
   async function run(h = horizon) {
@@ -28,11 +31,23 @@ export default function PanelDetail({ panel, onBack, onAsk }) {
   const ratio = rec?.value_rs != null && rec?.cost_rs ? Math.min(rec.value_rs / rec.cost_rs, 2) / 2 : 0
   return (
     <>
-      <button className="link" onClick={onBack}>← All panels</button>
-      <div className="row between wrap"><h2>{panel.name}</h2>
+      <div className="row between wrap"><h2 className="sr-only">{panel.name}</h2>
         <button onClick={() => onAsk(`Explain the recommendation for ${panel.name} in simple words`)}>✦ Ask AI about this</button></div>
+      {rec && rec.current_loss_pct != null && (
+        <div className="sumstrip" aria-label="Summary">
+          <span><small>Working at</small><b>{(100 - rec.current_loss_pct).toFixed(1)}%</b></span>
+          <span><small>Risk</small><RiskBadge risk={rec.risk_class} /></span>
+          <span><small>Advice</small><Decision d={rec.decision} /></span>
+          <span><small>How sure are we?</small><b>{Math.round((rec.confidence || 0) * 100)}%</b></span>
+        </div>)}
+      <div className="tabs" role="tablist" aria-label="Panel sections">
+        {[['decision', '🎯 Should I clean?'], ['loss', '🌡 Why is power lost?'], ['rain', '🌧 Rain plan'], ['trends', '📈 History']].map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>))}
+      </div>
       <Err e={err} />
-      {rec && (
+      {tab === 'loss' && <LossBreakdown panelId={panel.panel_id} />}
+      {tab === 'rain' && rec && <RainScheduler rec={rec} panelId={panel.panel_id} horizon={horizon} />}
+      {tab === 'decision' && rec && (
         <section className={`card hero r-${(rec.risk_class || 'none').toLowerCase()}`} aria-label="Recommendation">
           <div className="row between wrap">
             <div>
@@ -74,15 +89,15 @@ export default function PanelDetail({ panel, onBack, onAsk }) {
           <p className="muted small">🛈 {rec.safety_note}</p>
         </section>
       )}
-      {rec && <WhatIf rec={rec} />}
-      {rec?.projection?.length > 0 && (
+      {tab === 'decision' && rec && <WhatIf rec={rec} />}
+      {tab === 'trends' && rec?.projection?.length > 0 && (
         <section className="card"><LineChart title="Forecast: estimated loss if not cleaned vs if cleaned (pp)" unit="%" labels={rec.projection.map(p => p.date)}
           series={[{ name: 'No cleaning', color: 'var(--c-bad)', values: rec.projection.map(p => p.no_clean) },
                    { name: 'If cleaned', color: 'var(--c-ok)', values: rec.projection.map(p => p.if_cleaned), dash: '5 4' }]} />
           <p className="muted small">Rain forecast (mm): {rec.projection.filter(p => p.rain_mm > 0).map(p => `${p.date.slice(5)}: ${p.rain_mm}`).join(' · ') || 'none in the next two weeks'}</p></section>
       )}
-      {series && (<div className="seg" role="group" aria-label="Chart range">{[30, 90, 180, 365].map(d => <button key={d} className={range === d ? 'on' : ''} onClick={() => setRange(d)}>{d}d</button>)}</div>)}
-      {series && (
+      {tab === 'trends' && series && (<div className="seg" role="group" aria-label="Chart range">{[30, 90, 180, 365].map(d => <button key={d} className={range === d ? 'on' : ''} onClick={() => setRange(d)}>{d}d</button>)}</div>)}
+      {tab === 'trends' && series && (
         <section className="grid two">
           <div className="card"><LineChart title="Measured vs expected clean output (kWh/day)" labels={view.map(s => s.date)} markers={cleaned}
             series={[{ name: 'Expected (clean)', color: 'var(--c-muted)', values: view.map(s => s.expected_kwh) },

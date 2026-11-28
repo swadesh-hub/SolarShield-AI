@@ -36,7 +36,8 @@ def load_image(content: bytes) -> Image.Image:
     return im
 
 
-def analyze(im: Image.Image):
+def masks(im: Image.Image):
+    """Per-pixel colour classes shared by the dust check and the multi-defect detector."""
     hsv = np.asarray(im.convert("HSV"), dtype=np.float32)
     h, s, v = hsv[..., 0] / 255 * 360, hsv[..., 1] / 255, hsv[..., 2] / 255
     sky = (h >= 190) & (h <= 250) & (s > 0.25) & (v > 0.75)
@@ -44,6 +45,12 @@ def analyze(im: Image.Image):
     haze = (s < 0.28) & (v >= 0.35) & (v <= 0.88)
     tan = (h >= 10) & (h <= 50) & (s >= 0.12) & (s <= 0.6) & (v >= 0.25) & (v <= 0.85)
     dust = ~sky & ~clean & (haze | tan)
+    return dict(h=h, s=s, v=v, sky=sky, clean=clean, dust=dust)
+
+
+def analyze(im: Image.Image):
+    m = masks(im)
+    v, clean, dust = m["v"], m["clean"], m["dust"]
     H, W = v.shape
     bh, bw = H // GRID, W // GRID
     cover = np.full((GRID, GRID), np.nan)

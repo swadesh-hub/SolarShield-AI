@@ -35,3 +35,11 @@ DEFAULT_CONFIG = dict(
 # Max days a wash is assumed to pay back when no rain is forecast (shown in every recommendation's assumptions)
 BENEFIT_HORIZON_DAYS = 10
 ROLES = ["operator", "maintenance", "manager", "owner", "admin"]
+
+# Rain-aware scheduler: a wash is blocked if rain >= threshold is forecast within this many days after it (72 h)
+RAIN_WINDOW_DAYS = 3
+# Eco-impact assumptions (stated wherever the numbers are shown; adjust to your site)
+WATER_L_PER_KWP = float(os.getenv("WATER_L_PER_KWP", "10"))        # litres of water per kWp per wash (typical 1-2 L/m2, ~5-6 m2/kWp)
+GRID_EF_KG_PER_KWH = float(os.getenv("GRID_EF_KG_PER_KWH", "0.82"))  # kg CO2 per kWh of grid electricity displaced (India grid, approx.)
+KG_CO2_PER_TREE_YEAR = 21.0
+FIXED_SCHEDULE_DAYS = 14                                           # baseline the eco tracker compares against

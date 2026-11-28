@@ -13,7 +13,8 @@ export default function PhotoCheck({ panels, onAsk }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [blend, setBlend] = useState(true)
-  const [view, setView] = useState('heat')
+  const [view, setView] = useState('defects')
+  const [kind, setKind] = useState('visual')
   const [drag, setDrag] = useState(false)
   const toast = useToast()
   const camRef = useRef(null)
@@ -29,21 +30,24 @@ export default function PhotoCheck({ panels, onAsk }) {
   async function analyze() {
     setBusy(true); setErr(''); setRes(null)
     const f = new FormData()
-    f.append('file', file); f.append('panel_id', pid); f.append('blend', blend)
-    try { const r = await api('/vision/analyze', { method: 'POST', form: f }); setRes(r); setView('heat'); toast(r.warning ? 'No panel found in photo' : 'Photo analysed', r.warning ? 'err' : 'ok') }
+    f.append('file', file); f.append('panel_id', pid); f.append('blend', blend); f.append('full', true); f.append('kind', kind)
+    try { const r = await api('/vision/analyze', { method: 'POST', form: f }); setRes(r); setView('defects'); toast(r.warning && !r.health ? 'No panel found in photo' : 'Photo analysed', r.warning && !r.health ? 'err' : 'ok') }
     catch (e) { setErr(e.message) } finally { setBusy(false) }
   }
   const rec = res?.recommendation
   const v = res?.visual
+  const hc = res?.health
   return (
     <>
-      <h2>Photo check</h2>
+      <h2 className="sr-only">Photo check</h2>
       <p className="muted">Take or upload a photo of the solar panel glass. We score visible dust block by block, compare it with the performance-based estimate and re-run the clean-or-wait decision.</p>
       <Err e={err} />
       <section className="card">
         <div className="row gap wrap center">
           <label className="inline">Panel
             <select value={pid} onChange={e => { setPid(+e.target.value); setRes(null) }}>{panels.map(p => <option key={p.panel_id} value={p.panel_id}>{p.name}</option>)}</select></label>
+          <label className="inline">Photo type
+            <select value={kind} onChange={e => { setKind(e.target.value); setRes(null) }}><option value="visual">Normal photo</option><option value="thermal">Thermal (IR) photo</option></select></label>
           <label className="inline check"><input type="checkbox" checked={blend} onChange={e => setBlend(e.target.checked)} /> Combine with system estimate</label>
         </div>
         <div className={`drop ${drag ? 'over' : ''}`}
@@ -63,13 +67,12 @@ export default function PhotoCheck({ panels, onAsk }) {
       </section>
 
       {res?.warning && <p className="warnline">⚠ {res.warning}</p>}
+      {hc && <HealthCard hc={hc} src={{ defects: hc.annotated, heat: res.heatmap, orig: preview }} view={view} setView={setView} showHeat={v?.panel_detected} />}
       {v?.panel_detected && (
         <>
           <section className="card hero r-none">
-            <div className="row between wrap"><h3>Visual result (estimate)</h3>
-              <div className="seg" role="group" aria-label="Image view"><button className={view === 'heat' ? 'on' : ''} onClick={() => setView('heat')}>Dust map</button><button className={view === 'orig' ? 'on' : ''} onClick={() => setView('orig')}>Original</button></div></div>
+            <div className="row between wrap"><h3>Dust & performance impact (estimate)</h3></div>
             <div className="photo-res">
-              <img className="photo" src={view === 'heat' ? res.heatmap : preview} alt={view === 'heat' ? 'Dust heat map: green clean, red dusty' : 'Original photo'} />
               <div className="photo-stats">
                 <Gauge value={v.visual_loss_pct} size={190} label="visual loss" />
                 <div className="tiles one">
@@ -102,5 +105,40 @@ export default function PhotoCheck({ panels, onAsk }) {
         </>
       )}
     </>
+  )
+}
+
+const LABEL = { dust: 'Dust / soiling', bird_droppings: 'Bird droppings', crack: 'Glass / cell crack', hotspot: 'Hotspot' }
+const ICON = { dust: '🌫', bird_droppings: '🐦', crack: '⚡', hotspot: '🔥' }
+
+function HealthCard({ hc, src, view, setView, showHeat }) {
+  const tone = hc.score >= 85 ? 'low' : hc.score >= 70 ? 'low' : hc.score >= 50 ? 'medium' : 'high'
+  const R = 52, C = 2 * Math.PI * R
+  const views = [['defects', 'Defects'], ...(showHeat ? [['heat', 'Dust map']] : []), ['orig', 'Original']]
+  return (
+    <section className={`card hero r-${tone}`} aria-label="Panel health">
+      <div className="row between wrap center"><h3>Panel health check</h3>
+        <div className="row gap center"><Badge tone={hc.engine === 'yolo11' ? 'ok' : 'warn'}>Engine: {hc.engine === 'yolo11' ? 'YOLOv11' : 'heuristic (no trained YOLO weights)'}</Badge>
+          <div className="seg" role="group" aria-label="Image view">{views.map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}</div></div></div>
+      <div className="photo-res">
+        <img className="photo" src={src[view] || src.orig} alt="Analysed panel photo" />
+        <div className="photo-stats">
+          <div className="ring" role="img" aria-label={`Health score ${hc.score} out of 100, ${hc.grade}`}>
+            <svg viewBox="0 0 120 120" width="170"><circle cx="60" cy="60" r={R} className="ring-bg" />
+              <circle cx="60" cy="60" r={R} className={`ring-fg ${tone}`} strokeDasharray={C} strokeDashoffset={C * (1 - hc.score / 100)} transform="rotate(-90 60 60)" /></svg>
+            <div className="ring-txt"><b><CountUp value={hc.score} decimals={0} /></b><small>/100</small></div>
+          </div>
+          <strong className={`grade ${tone}`}>{hc.grade}</strong>
+          <div className="pen">{Object.entries(hc.penalties).filter(([, v]) => v > 0).map(([k, v]) => <span key={k}>{ICON[k]} −{v}</span>)}</div>
+        </div>
+      </div>
+      {hc.defects.length === 0 ? <p className="okline">✔ No defects detected in this photo.</p> : (
+        <ul className="defects">{hc.defects.map((d, i) => (
+          <li key={i} className={`sev-${d.severity}`}><span className="dicon" aria-hidden>{ICON[d.type]}</span>
+            <div><b>{LABEL[d.type]}</b> <Badge tone={d.severity === 'high' ? 'bad' : d.severity === 'medium' ? 'warn' : ''}>{d.severity} severity</Badge> <small className="muted">· {d.area_pct}% of image · conf {Math.round(d.confidence * 100)}%</small>
+              <div className="muted small">{d.action}</div></div></li>))}</ul>)}
+      {hc.notes.map((n, i) => <p key={i} className="muted small">ⓘ {n}</p>)}
+      <p className="muted small">🛈 {hc.disclaimer}</p>
+    </section>
   )
 }

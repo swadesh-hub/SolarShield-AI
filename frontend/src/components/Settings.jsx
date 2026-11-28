@@ -28,7 +28,7 @@ export default function Settings({ user, panels }) {
   }
   return (
     <>
-      <h2>Settings</h2>
+      <h2 className="sr-only">Settings</h2>
       <section className="card">
         <div className="row between wrap"><h3>Costs &amp; thresholds</h3>
           <select value={site} onChange={e => setSite(+e.target.value)} aria-label="Site">{sites.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></div>

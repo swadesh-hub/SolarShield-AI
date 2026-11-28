@@ -54,6 +54,15 @@ def rules_answer(q: str, ctx: dict) -> str:
                     f"vs {m['persistence']['mae']:.2f} pp for the persistence baseline, and the risk classifier has macro F1 {m['classifier']['f1_macro']:.2f}. "
                     "These come from simulated data and must be re-validated on real site data before claiming savings.")
         return "No trained model metrics are available yet; an administrator can train a model in Settings."
+    if has("thermal", "heat", "hot", "temperature", "garmi") and ctx.get("loss_breakdown_30d"):
+        b = ctx["loss_breakdown_30d"]
+        return (f"Over the last 30 days heat cost about {b['thermal_loss_pct']}% of potential output and soiling about {b['soiling_loss_pct']}% "
+                f"({b['recoverable_share_pct']}% of all losses is recoverable by cleaning). {b['insight']}")
+    if has("water", "co2", "carbon", "eco", "environment", "tree", "green") :
+        ro = ctx.get("rain_outlook") or {}
+        extra = (f" A wash is currently postponed for rain, saving about {ro.get('water_saved_l', 0):,} L of water and Rs {ro.get('cost_saved_rs', 0):,}." if ro.get("delayed_by_rain") else "")
+        return ("Open the Eco impact page for money, water (L) and CO2 saved versus a fixed 14-day cleaning schedule. "
+                "Fewer, better-timed washes use less water, and recovered energy displaces grid electricity." + extra)
     if not a:
         return "Please select a panel first so I can look at its latest data."
     if a.get("decision") == "insufficient_data":
