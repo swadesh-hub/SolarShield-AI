@@ -57,13 +57,22 @@ def _step(L, t, sim_rate, sim_wash, rain):
     return min(L, 30.0)
 
 
-def simulate(start=None, days=DAYS, capacity=100.0, lat=22.72, seed=config.RANDOM_SEED, clean_every=45):
+def simulate(start=None, days=DAYS, capacity=100.0, lat=22.72, seed=config.RANDOM_SEED, clean_every=45, weather=None):
+    """Simulate PV output + soiling. With `weather` (real NASA POWER / Open-Meteo data) the weather is REAL and only the
+    panel soiling and measured output are simulated; real PM10 (if present) drives the dust deposition rate."""
     rng = np.random.default_rng(seed)
-    start = start or (date(2026, 11, 26) - timedelta(days=days - 1))
-    w = _weather(rng, start, days, lat)
+    if weather is not None:
+        w = weather.copy(); days = len(w)
+    else:
+        start = start or (date(2026, 11, 26) - timedelta(days=days - 1))
+        w = _weather(rng, start, days, lat)
     doy = w.index.dayofyear.values
     dry = ~((doy >= 166) & (doy <= 273))
-    rate = (0.20 + 0.16 * dry + 0.08 * (w["wind_ms"].values / 4)) * (0.8 + 0.4 * rng.random(days))
+    if weather is not None and "pm10" in w and w["pm10"].notna().any():
+        pm = w["pm10"].fillna(w["pm10"].median()).values
+        rate = (0.0026 * pm + 0.02 * w["wind_ms"].values) * (0.8 + 0.4 * rng.random(days))
+    else:
+        rate = (0.20 + 0.16 * dry + 0.08 * (w["wind_ms"].values / 4)) * (0.8 + 0.4 * rng.random(days))
     wash = 0.10 + 0.20 * rng.random(days)
     noise = rng.normal(0, 0.005, days)
     expected = expected_energy_kwh(capacity, w["irradiance_wm2"].values, w["temperature_c"].values)

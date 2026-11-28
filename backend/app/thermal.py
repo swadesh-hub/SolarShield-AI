@@ -76,6 +76,8 @@ def load():
 
 def breakdown(df, cap_kwp, tariff, bundle, days=90):
     """Daily + summary thermal/soiling split over the last `days` valid days."""
+    df = df.copy()
+    df['wind'] = df['wind'].fillna(2.0); df['humidity'] = df['humidity'].fillna(50.0)    # typical values if a site has none
     d = df[df["valid"] & df[FEATS].notna().all(axis=1)].tail(days)
     if d.empty:
         return None

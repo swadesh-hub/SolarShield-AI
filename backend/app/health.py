@@ -2,6 +2,7 @@
 
 Two interchangeable detection engines behind one interface:
 
+  * "yolo11-cls" - YOLOv11 classifier trained on the Kaggle defect set (models/yolo11_solar_cls.pt, see train_yolo_cls.py)
   * "yolo11"    - Ultralytics YOLOv11 (PyTorch). Used when trained weights exist at models/yolo11_solar_defects.pt
                   (or $YOLO_WEIGHTS). Train them with `python train_yolo.py` on a labelled dataset (see that file).
   * "heuristic" - classical computer vision (colour + edges + connected components). Always available, no training, but
@@ -18,9 +19,13 @@ import cv2
 from PIL import Image, ImageDraw
 from . import config, vision
 
-WEIGHTS = os.getenv("YOLO_WEIGHTS", str(config.MODEL_DIR / "yolo11_solar_defects.pt"))
-TYPES = ["dust", "bird_droppings", "crack", "hotspot"]
-COLORS = {"dust": (230, 160, 0), "bird_droppings": (255, 255, 255), "crack": (255, 40, 40), "hotspot": (255, 0, 200)}
+WEIGHTS = os.getenv("YOLO_WEIGHTS", str(config.MODEL_DIR / "yolo11_solar_defects.pt"))          # YOLO11 detector (boxes)
+CLS_WEIGHTS = os.getenv("YOLO_CLS_WEIGHTS", str(config.MODEL_DIR / "yolo11_solar_cls.pt"))       # YOLO11 classifier (Kaggle defect set)
+TYPES = ["dust", "bird_droppings", "crack", "hotspot", "physical_damage", "electrical_damage", "snow"]
+COLORS = {"dust": (230, 160, 0), "bird_droppings": (255, 255, 255), "crack": (255, 40, 40), "hotspot": (255, 0, 200), "physical_damage": (255, 40, 40), "electrical_damage": (255, 0, 200), "snow": (120, 190, 255)}
+# class names of the Kaggle defect dataset -> our defect types ("clean" -> nothing)
+CLS_MAP = {"clean": None, "dusty": "dust", "bird-drop": "bird_droppings", "physical-damage": "physical_damage", "electrical-damage": "electrical_damage", "snow-covered": "snow"}
+CLS_MIN_PROB = 0.30
 ALIASES = {"dust": "dust", "soiling": "dust", "dirt": "dust", "dirty": "dust", "bird": "bird_droppings", "bird_droppings": "bird_droppings",
            "bird-droppings": "bird_droppings", "droppings": "bird_droppings", "crack": "crack", "cracked": "crack", "cracks": "crack",
            "hotspot": "hotspot", "hot_spot": "hotspot", "hot-spot": "hotspot", "hot": "hotspot"}
@@ -29,12 +34,19 @@ ACTIONS = {
     "bird_droppings": "Droppings cause local shading and can heat cells. Spot-clean soon, even when a full wash is not yet worth it.",
     "crack": "Possible glass or cell crack: moisture can enter and cells can degrade. Have a technician inspect it; do not walk on or pressure-wash it.",
     "hotspot": "Possible hot cell: a fire and degradation risk. Isolate and inspect electrically (IV curve / IR scan) before further operation.",
+    "physical_damage": "Possible physical damage (cracked or broken glass, dents). Have a technician inspect it; do not walk on or pressure-wash it.",
+    "electrical_damage": "Possible electrical damage (burn marks, discolouration). Isolate and inspect the module before further operation.",
+    "snow": "Snow is blocking light. Wait for it to melt or clear it safely from the ground; never climb on snowy or icy panels.",
 }
 _model = {}
 
 
 def engine_info():
-    return dict(engine="yolo11" if os.path.exists(WEIGHTS) else "heuristic", weights=WEIGHTS if os.path.exists(WEIGHTS) else None)
+    if os.path.exists(WEIGHTS):
+        return dict(engine="yolo11", weights=WEIGHTS)
+    if os.path.exists(CLS_WEIGHTS):
+        return dict(engine="yolo11-cls", weights=CLS_WEIGHTS)
+    return dict(engine="heuristic", weights=None)
 
 
 def _defect(t, box, conf, im_w, im_h, area_frac, length_frac=None, **extra):
@@ -157,19 +169,36 @@ def yolo_detect(im):
     return out, []
 
 
+def cls_predict(im):
+    """YOLO11 classifier -> {class name: probability}. Image-level (no boxes)."""
+    from ultralytics import YOLO
+    if CLS_WEIGHTS not in _model:
+        _model[CLS_WEIGHTS] = YOLO(CLS_WEIGHTS)
+    m = _model[CLS_WEIGHTS]
+    r = m.predict(im, imgsz=224, verbose=False)[0]
+    return {str(m.names[i]).lower(): float(p) for i, p in enumerate(r.probs.data.tolist())}
+
+
 # ---------------------------------------------------------------- scoring
 def score(defects, dust_loss_pct):
-    """0-100 Health Score = 100 - capped penalties per defect family. Returns (score, grade, breakdown)."""
+    """0-100 Health Score = 100 - capped penalties per defect family. Returns (score, grade, breakdown).
+    Defects from the classifier carry a probability `prob`; box-based ones use their area / length."""
     by = {t: [d for d in defects if d["type"] == t] for t in TYPES}
+    pr = lambda t: max((d.get("prob") or 0) for d in by[t]) if by[t] else 0.0
+    box_based = lambda t: [d for d in by[t] if d.get("prob") is None]
     pen = {
         "dust": min(35.0, 1.6 * dust_loss_pct),
-        "bird_droppings": min(20.0, 5.0 * len(by["bird_droppings"]) + 4.0 * sum(d["area_pct"] for d in by["bird_droppings"])),
+        "bird_droppings": min(20.0, max(5.0 * len(box_based("bird_droppings")) + 4.0 * sum(d["area_pct"] for d in box_based("bird_droppings")),
+                                         (8.0 + 12.0 * pr("bird_droppings")) if by["bird_droppings"] and pr("bird_droppings") else 0.0)),
         "crack": min(30.0, (15.0 + 15.0 * max((d.get("length_frac") or 0) for d in by["crack"])) if by["crack"] else 0.0),
         "hotspot": min(40.0, 18.0 * len(by["hotspot"]) + 3.0 * sum(d["area_pct"] for d in by["hotspot"])),
+        "physical_damage": min(30.0, 15.0 + 15.0 * pr("physical_damage")) if by["physical_damage"] else 0.0,
+        "electrical_damage": min(40.0, 15.0 + 25.0 * pr("electrical_damage")) if by["electrical_damage"] else 0.0,
+        "snow": min(45.0, 25.0 + 20.0 * pr("snow")) if by["snow"] else 0.0,
     }
     s = int(round(max(0.0, 100.0 - sum(pen.values()))))
     grade = "Excellent" if s >= 85 else "Good" if s >= 70 else "Needs attention" if s >= 50 else "Poor"
-    if by["crack"] or by["hotspot"]:                        # safety-relevant defects: never better than "Needs attention"
+    if by["crack"] or by["hotspot"] or by["physical_damage"] or by["electrical_damage"]:     # safety-relevant: never better than "Needs attention"
         s = min(s, 79)
         grade = "Poor" if s < 50 else "Needs attention"
     return s, grade, {k: round(v, 1) for k, v in pen.items()}
@@ -194,7 +223,7 @@ def annotate(im, defects):
 
 def check(im, dust_loss_pct, dust_coverage_pct, kind="visual"):
     eng = engine_info()
-    notes = []
+    notes, classifier = [], None
     try:
         if eng["engine"] == "yolo11":
             defects, notes = yolo_detect(im)
@@ -202,6 +231,24 @@ def check(im, dust_loss_pct, dust_coverage_pct, kind="visual"):
             if dust_boxes:      # prefer the detector's dust area when it has dust boxes
                 cov = min(1.0, sum(d["area_pct"] for d in dust_boxes) / 100)
                 dust_loss_pct = float(np.clip(22.0 * cov ** 1.1, 0, 25)); dust_coverage_pct = cov * 100
+        elif eng["engine"] == "yolo11-cls":
+            probs = cls_predict(im)
+            top = max(probs, key=probs.get)
+            classifier = dict(top=top, top_prob=round(probs[top], 3), probs={k: round(v, 3) for k, v in sorted(probs.items(), key=lambda kv: -kv[1])})
+            heur, _ = heuristic_detect(im, kind)                       # boxes only; presence is decided by the trained classifier
+            defects = []
+            for cname, p in probs.items():
+                t = CLS_MAP.get(cname)
+                if t is None or p < CLS_MIN_PROB:
+                    continue
+                sev = "high" if p >= 0.7 else "medium" if p >= 0.5 else "low"
+                box = next((d for d in heur if d["type"] == {"physical_damage": "crack"}.get(t, t) and d.get("box")), None)
+                defects.append(dict(type=t, confidence=round(p, 2), severity=sev, area_pct=None, prob=p, box=box["box"] if box else None))
+            if probs.get("dusty", 0) >= CLS_MIN_PROB:                   # trust the classifier for dust too, never below the colour estimate
+                dust_loss_pct = max(dust_loss_pct, 15.0 * probs["dusty"]); dust_coverage_pct = max(dust_coverage_pct, 100 * probs["dusty"] * 0.5)
+            else:
+                dust_loss_pct = min(dust_loss_pct, 3.0); dust_coverage_pct = min(dust_coverage_pct, 5.0)
+            notes.append("Defect types come from a YOLOv11 classifier trained on a public Kaggle defect set (image-level; boxes shown only where the colour/edge detector agrees).")
         else:
             defects, notes = heuristic_detect(im, kind)
     except Exception as e:   # never fail the whole request because a detector broke
@@ -216,7 +263,8 @@ def check(im, dust_loss_pct, dust_coverage_pct, kind="visual"):
     for d in defects:
         d["action"] = ACTIONS[d["type"]]
     counts = Counter(d["type"] for d in defects)
-    return dict(score=s, grade=grade, penalties=pen, defects=defects, counts=dict(counts), engine=eng["engine"], notes=notes,
-                annotated=annotate(im, defects),
-                disclaimer="Indicative visual health estimate, not an inspection report. "
-                           + ("Heuristic detector: expect false alarms and misses; train YOLO11 weights for reliable results." if eng["engine"] == "heuristic" else "YOLO11 detections depend on the quality of the training data."))
+    disc = {"heuristic": "Heuristic detector: expect false alarms and misses; train YOLO11 weights for reliable results.",
+            "yolo11-cls": "Trained on ~890 web photos with image-level labels: accuracy on your own photos (angle, light, panel type) can be much lower than on its test set.",
+            "yolo11": "YOLO11 detections depend on the quality of the training data."}[eng["engine"]]
+    return dict(score=s, grade=grade, penalties=pen, defects=defects, counts=dict(counts), engine=eng["engine"], notes=notes, classifier=classifier,
+                annotated=annotate(im, defects), disclaimer="Indicative visual health estimate, not an inspection report. " + disc)

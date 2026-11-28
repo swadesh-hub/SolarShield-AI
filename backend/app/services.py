@@ -43,11 +43,11 @@ def rain_forecast(site: Site, as_of: date, days=14):
     if key in _fc_cache:
         return _fc_cache[key]
     res = None
-    if config.WEATHER_ENABLED and abs((date.today() - as_of).days) <= 2:
+    if config.WEATHER_ENABLED and abs((date.today() - as_of).days) <= 10:
         try:
             r = httpx.get("https://api.open-meteo.com/v1/forecast",
                           params=dict(latitude=site.latitude, longitude=site.longitude, daily="precipitation_sum",
-                                      timezone="Asia/Kolkata", forecast_days=16), timeout=3.0)
+                                      timezone="Asia/Kolkata", forecast_days=16, past_days=10), timeout=3.0)
             r.raise_for_status()
             d = r.json()["daily"]
             m = {t: (p or 0.0) for t, p in zip(d["time"], d["precipitation_sum"])}
@@ -94,6 +94,9 @@ def assess(db: Session, panel: Panel, horizon_days=7, store=True, user_id=None, 
     stale = int(last["stale_days"]) if not np.isnan(last["stale_days"]) else 99
     low, high = cfg["risk_low_pct"], cfg["risk_high_pct"]
     warnings = []
+    am = df.attrs.get('assumed_weather') or []
+    if am:
+        warnings.append('No ' + ', '.join(am) + ' data for this site: typical values are assumed, so predictions are less reliable.')
     if np.isnan(last["loss_ff"]):
         return dict(panel_id=panel.panel_id, as_of=str(as_of), decision="insufficient_data", reason="No valid soiling estimate is available yet (all days are missing or low-irradiance).",
                     estimate=True, warnings=["Insufficient data"], assumptions={}, confidence=0.0, risk_class=None, predicted_loss_pct=None)
@@ -108,6 +111,11 @@ def assess(db: Session, panel: Panel, horizon_days=7, store=True, user_id=None, 
     rate = scheduler.estimate_rate(df["loss_pct"].tail(30).values)
     exp_daily = float(df["expected_kwh"].tail(30).mean())
     d0 = as_of + timedelta(days=1)
+    if pr["loss"] > 12.0:      # dust rarely costs this much: faults, shading or inverter limits are likely (SRS OI-2)
+        warnings.append(f"Estimated loss of {pr['loss']:.0f}% is unusually high for dust alone. It may include faults, shading or inverter limits - have the system inspected before assuming cleaning will fix it.")
+    age = (date.today() - as_of).days
+    if age >= 3:
+        warnings.append(f"Latest data is from {as_of:%d %b %Y} ({age} days ago), so this advice is based on that date. Upload newer readings for up-to-date advice.")
     if stale >= 2:
         warnings.append(f"Latest valid reading is {stale} days old; confidence reduced.")
     if quality < 1.0:

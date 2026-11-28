@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from . import config, ml, services, ingestion, chatbot, security, vision, health, thermal, eco
 from .db import (get_db, init_db, SessionLocal, User, Site, Panel, Prediction, CleaningEvent, CostConfig, Alert,
-                 OutputRecord)
+                 OutputRecord, WeatherRecord)
 from .features import FEATURES, schema_check, risk_class
 
 app = FastAPI(title="SolarShield AI", version="1.0.0",
@@ -487,6 +487,28 @@ def chat(req: ChatReq, db: Session = Depends(get_db), u: User = Depends(security
     reg = ml.versions()
     ctx["model_metrics"] = (reg.get("versions", {}).get(reg.get("active")) or {}).get("metrics")
     return chatbot.answer(req.message, ctx, req.history)
+
+
+@app.get("/data/info")
+def data_info(db: Session = Depends(get_db), u: User = Depends(security.current_user)):
+    """Where the numbers come from - shown on the dashboard so demo data is never mistaken for live plant data."""
+    ids = security.accessible_panel_ids(db, u)
+    sites = sorted({p.site_id for p in db.query(Panel).filter(Panel.panel_id.in_(ids)).all()}) if ids else []
+    srcs = sorted({r[0] for r in db.query(WeatherRecord.source).filter(WeatherRecord.site_id.in_(sites)).distinct().all()}) if sites else []
+    real = any("NASA" in (s or "") for s in srcs)
+    notes = {}
+    for sid in sites:
+        sr = {r[0] for r in db.query(WeatherRecord.source).filter(WeatherRecord.site_id == sid).distinct().all()}
+        if any("Kaggle" in (x or "") for x in sr):
+            notes[sid] = ("REAL plant data (Kaggle, 34 days in May-Jun 2020): inverter power and plant sensors. Capacity is estimated, there is no rain/humidity/wind or "
+                          "cleaning record, and losses may include faults or shading, so treat the advice as a demonstration.")
+        elif any("NASA" in (x or "") for x in sr):
+            notes[sid] = "Weather and PM10 are real (NASA POWER, Open-Meteo). Panel output and soiling are SIMULATED demo data."
+        else:
+            notes[sid] = "All data for this site is simulated demo data."
+    return dict(weather_sources=srcs, weather_is_real=real, site_notes=notes,
+                output="Panel output and soiling are SIMULATED demo data (no real plant data is connected). Upload your own CSV in Settings to replace it.",
+                note=("Weather and PM10 are real (NASA POWER, Open-Meteo)." if real else "Weather is simulated."))
 
 
 @app.get("/health")

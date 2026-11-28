@@ -3,10 +3,11 @@
 Run:  python -m app.seed      (resets nothing if data already exists; use --reset to rebuild)
 """
 import json
+import os
 import sys
 from datetime import date, datetime, timedelta
 import numpy as np
-from . import config, ml, simulate, services, thermal
+from . import config, ml, simulate, services, thermal, realdata
 from .db import (init_db, SessionLocal, Base, engine, User, Site, Panel, WeatherRecord, OutputRecord, CleaningEvent,
                  CostConfig, UserPanelAccess)
 from .features import expected_energy_kwh
@@ -21,10 +22,10 @@ USERS = [  # demo credentials - change before any real deployment
 ]
 
 
-def _load_sim(db, sim, site, panel):
+def _load_sim(db, sim, site, panel, source="simulated"):
     for d, r in sim.weather.iterrows():
         db.add(WeatherRecord(site_id=site.site_id, ts=d.date(), rainfall_mm=r.rainfall_mm, humidity_pct=r.humidity_pct, wind_ms=r.wind_ms,
-                             temperature_c=r.temperature_c, irradiance_wm2=r.irradiance_wm2, pm10=r.pm10, source="simulated"))
+                             temperature_c=r.temperature_c, irradiance_wm2=r.irradiance_wm2, pm10=(None if r.pm10 != r.pm10 else r.pm10), source=source))
     for i, d in enumerate(sim.weather.index):
         m = None if np.isnan(sim.measured[i]) else float(sim.measured[i])
         db.add(OutputRecord(panel_id=panel.panel_id, ts=d.date(), measured_kwh=m, expected_kwh=float(sim.expected[i]), quality_flag=sim.flags[i]))
@@ -61,9 +62,19 @@ def build(reset=False):
             db.add(UserPanelAccess(user_id=users[r].user_id, panel_id=p1.panel_id))
         db.add(UserPanelAccess(user_id=users["admin"].user_id, panel_id=p2.panel_id))
         db.add(UserPanelAccess(user_id=users["owner"].user_id, panel_id=p2.panel_id))
-        sim1 = simulate.simulate(capacity=100.0, lat=22.72, seed=config.RANDOM_SEED)
-        sim2 = simulate.simulate(capacity=12.0, lat=23.26, seed=config.RANDOM_SEED + 1, clean_every=60)
-        _load_sim(db, sim1, s1, p1); _load_sim(db, sim2, s2, p2)
+        w1 = w2 = None
+        src = "simulated"
+        if os.getenv("DATA_SOURCE", "real") == "real":
+            try:
+                w1 = realdata.load_weather("indore", s1.latitude, s1.longitude)
+                w2 = realdata.load_weather("bhopal", s2.latitude, s2.longitude)
+                src = "NASA POWER + Open-Meteo CAMS PM10"
+            except Exception as e:
+                print(f"Real weather unavailable ({type(e).__name__}); falling back to simulated weather")
+        sim1 = simulate.simulate(capacity=100.0, lat=22.72, seed=config.RANDOM_SEED, weather=w1)
+        sim2 = simulate.simulate(capacity=12.0, lat=23.26, seed=config.RANDOM_SEED + 1, clean_every=60, weather=w2)
+        print("Weather source:", src)
+        _load_sim(db, sim1, s1, p1, src); _load_sim(db, sim2, s2, p2, src)
         db.commit()
         v, m = train_pilot(db)
         thermal.train(services.panel_frame(db, p1, services.get_config(db, s1.site_id)), p1.capacity_kwp)
@@ -72,6 +83,12 @@ def build(reset=False):
         config.MODEL_DIR.mkdir(exist_ok=True)
         (config.MODEL_DIR / "strategy_comparison.json").write_text(json.dumps(dict(
             period_days=len(sim1.expected) - cut, strategies=cmp_, dataset="simulated, 100 kWp, Rs 5/kWh, Rs 2,500 per cleaning"), indent=2), encoding="utf-8")
+        if os.getenv("DATA_SOURCE", "real") == "real":
+            try:
+                from . import kaggle_plants
+                kaggle_plants.load(db)
+            except Exception as e:
+                print(f"Kaggle real plant data not loaded ({type(e).__name__}: {e})")
         print("Seeded. Model", v)
         print(json.dumps(m, indent=1)); print(json.dumps(cmp_, indent=1))
     finally:

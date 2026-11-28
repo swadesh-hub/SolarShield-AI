@@ -4,6 +4,41 @@
 
 Implementation of the SRS v1.0 (release 1.0, pilot array): FastAPI backend + ML engine + React dashboard + **AI assistant**.
 
+## Links
+
+| What | Link |
+|---|---|
+| **Working app (dashboard)** | http://localhost:5173 - runs on your own machine after the steps in *Run* below |
+| **Live API + interactive docs (Swagger UI)** | http://localhost:8000/docs |
+| API docs (ReDoc) | http://localhost:8000/redoc |
+| API health check | http://localhost:8000/health |
+| OpenAPI schema (JSON) | http://localhost:8000/openapi.json |
+| Source code | https://github.com/swadesh-hub/SolarShield-AI |
+
+> There is **no public hosted deployment** yet, so the `localhost` links work only while you run the app locally (backend on port 8000, dashboard on port 5173). Demo logins are listed under *Run*.
+
+### API endpoints (base URL `http://localhost:8000`)
+All except `/auth/login` and `/health` need `Authorization: Bearer <token>`.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/auth/login` | Sign in, get a token |
+| GET | `/panels`, `/panels/{id}/series` | Panels you can see, and their daily output series |
+| POST | `/predict` | Predicted loss, risk class, confidence |
+| POST | `/recommend` | Clean-or-wait decision with reason, cost vs value, rain check (`rain_override` for a what-if) |
+| GET | `/panels/{id}/loss-breakdown` | Heat vs dust loss (XGBoost-corrected physics) |
+| GET | `/eco` | Money, water and CO2 saved |
+| POST | `/vision/analyze` | Photo check: dust map + 0-100 health score |
+| GET | `/history/{id}`, `/alerts`, `/reports` | History, alerts, cost report (CSV with `?format=csv`) |
+| POST | `/cleaning-events` | Log a cleaning |
+| POST | `/data/upload` | Admin CSV upload (weather / output / cleaning) |
+| GET / PUT | `/config/costs` | Tariff, costs, thresholds |
+| GET / POST | `/model/metrics`, `/model/train` | Model accuracy and retraining (admin) |
+| POST | `/chat` | AI assistant |
+| GET | `/data/info`, `/sites/{id}/weather` | Data-source notes, site weather |
+
+External data APIs used: [NASA POWER](https://power.larc.nasa.gov/docs/services/api/) and [Open-Meteo](https://open-meteo.com/en/docs) (forecast and [air quality](https://open-meteo.com/en/docs/air-quality-api)).
+
 ## UI (how it is organised)
 Built around what a user wants to do, in plain words. Sidebar: **Home** (one clear "clean or wait" answer, six task tiles, charts, panel list), **My panels** (each panel page answers four questions: *Should I clean? / Why is power lost? / Rain plan / History*), **Photo check** (health score), **Savings & reports** (eco impact + cost report), **Alerts & cleaning log**, and Settings. Every page has a one-line explanation, there is a first-visit guided tour (also under the account menu), and an AI helper button. Light/dark themes, five colour palettes, phone layout with a bottom tab bar.
 
@@ -57,13 +92,35 @@ Panel > **Heat vs dust**. Splits lost energy into **heat loss** (cannot be clean
 | 3.1 screens IF-UI-1…8 | `frontend/src/components/*` |
 | 8 acceptance tests | `backend/tests/test_api.py` |
 
-## Results on the simulated 3-year dataset (re-validate on real data – OI-1)
-* Chronological 70/30 split. Gradient Boosting MAE **0.70 pp** vs persistence **0.84 pp**; classifier macro-F1 **0.94** (≥ 0.75). Models predict *next-day* loss.
-* Strategy replay over the 329-day test period (Rs 5/kWh, Rs 2,500/clean): SolarShield **Rs 50,624 (7 cleanings)** vs reactive-8 % Rs 52,115 (9) vs fixed-14-day Rs 81,700 (24). The margin over the reactive strategy is small and depends on the simulation and on the payback horizon (set to 10 days after trying 10/14/21 on this same simulated data, so treat it as tuned, not independently validated).
+## Data sources
+| Source | Status | Used for |
+|---|---|---|
+| **NASA POWER** (power.larc.nasa.gov) | **used** - real daily weather, 2023-2026, cached in `backend/data/` | irradiance, temperature, humidity, wind, rain for both demo sites |
+| **Open-Meteo** forecast + **Air Quality (CAMS PM10)** | **used** - live rain forecast; real daily PM10 | rain-aware scheduler; PM10 drives the simulated dust build-up |
+| **Kaggle: Solar Power Generation Data** (Ani Kannal) | **used** - real inverter + sensor data of two Indian plants, 34 days (May-Jun 2020); downloaded via Kaggle's public endpoint, loaded through the CSV importer (`python -m app.kaggle_plants`) | two extra "real data" sites to run the platform on real readings |
+| **Kaggle: Solar Panel Defect Classification** (MIT, ~890 photos, 6 classes) | **used** - trains the YOLOv11 classifier behind the Photo-check health score (`python train_yolo_cls.py`) | dust, bird droppings, physical damage, electrical damage, snow, clean |
+| Kaggle: dust-detection set (1.3 GB), AQI sets, pythonafroz images (same photos as the defect set) | downloadable, **not used** | possible extra training data / PM10 history |
+| DeepSolarEye (IBM), Mendeley Jaipur | **not used** - request-based / server refused automated access | - |
+
+**Important:** for the main demo site, weather and PM10 are real but **panel output and soiling are simulated** on top of that weather. The two Kaggle sites use real inverter data but only 34 days, with estimated capacity, no rain/humidity/wind/cleaning records, and (Plant 2) known faulty strings - so the platform attributes *all* missing power to dust there (SRS open issue OI-2) and warns when a loss is unusually high. The dashboard shows a data note for each site. `DATA_SOURCE=sim` forces fully simulated data; `python -m app.seed --reset` rebuilds the demo database (downloads once, then uses the cache). NASA POWER data lags about 5 days, so advice is based on the latest available day and a warning says so. NASA POWER is gridded (about 50 km): regional weather, not a site sensor. CAMS PM10 tends to under-read city air. Credit: NASA POWER; Open-Meteo.com (CC BY 4.0) with Copernicus CAMS data.
+
+## Results (real weather + simulated panel output - re-validate on real plant data, OI-1)
+* Chronological 70/30 split. Gradient Boosting MAE **0.58 pp** vs persistence **0.65 pp** (Random Forest is slightly better at 0.56); classifier macro-F1 **0.87** (>= 0.75). Models predict *next-day* loss.
+* Strategy replay over the ~329-day test period (Rs 5/kWh, Rs 2,500/clean): SolarShield **Rs 34,448 (2 cleanings)**, reactive-8 % Rs 34,770 (2), fixed-14-day Rs 70,730 (24). **SolarShield is about even with the reactive strategy here (1 % better)**; both are about half the cost of a fixed schedule. The payback horizon (10 days) was chosen earlier on fully simulated data, so treat it as tuned, not validated.
 
 ## Deviations / notes
-* Simulated numbers differ from the SRS prototype figures (e.g. 0.54 vs 1.07 pp, Rs 53,117) because the simulator here is our own. Train rows are 688/295 (not 766/329) since missing, outlier and low-irradiance days are excluded rather than filled.
+* Numbers differ from the SRS prototype figures (e.g. 0.54 vs 1.07 pp, Rs 53,117) because the panel-output simulator here is our own. Train rows are 688/295 (not 766/329) since missing, outlier and low-irradiance days are excluded rather than filled.
 * When the model cannot be loaded, the API returns 200 with the baseline (persistence) prediction and a warning (use case UC-03 alt. flow 3a); HTTP 503 is returned only when no prediction is possible at all.
 * Sessions expire after `TOKEN_MINUTES` (30) from login (fixed expiry, not sliding inactivity).
 * Rain forecast comes from Open-Meteo when reachable; otherwise a clearly labelled offline climatology placeholder. `WEATHER_ENABLED=0` forces offline.
 * Out of scope (SRS 1.4): equipment control, fault/shade separation, auto-retraining, multi-plant deployment. MySQL is supported through `DATABASE_URL` (install `pymysql`); only SQLite was exercised.
+
+## Training the photo classifier
+```bash
+mkdir -p backend/data_raw/kaggle_defects && cd backend
+curl -L -o data_raw/kaggle_defects/archive.zip "https://www.kaggle.com/api/v1/datasets/download/salonipandagale/solar-panel-defect-classification-dl-project"
+# unzip it inside data_raw/kaggle_defects/ (it creates a Data/ folder), then:
+pip install -r requirements-yolo.txt
+python train_yolo_cls.py --epochs 15      # about 8 minutes on CPU; writes models/yolo11_solar_cls.pt + models/yolo11_cls_metrics.json
+```
+Weights and datasets are not stored in the repository (`.gitignore`). Without them the Photo check uses the basic colour/edge detector and says so.

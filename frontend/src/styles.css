@@ -532,3 +532,7 @@ tr.click { cursor: pointer; } tr.click:hover td { background: color-mix(in srgb,
   .nav3 button { min-width: 54px; font-size: 10px; padding: 6px 6px; }
   .main3 { padding-bottom: 96px; }
 }
+
+.datanote { background: color-mix(in srgb, var(--c-accent) 12%, var(--card)); padding: 8px 12px; border-radius: 12px; }
+
+.cls { margin: 12px 0 4px; display: grid; gap: 4px; max-width: 520px; } .cls-row { display: grid; grid-template-columns: 130px 1fr 44px; gap: 10px; align-items: center; font-size: 13px; text-transform: capitalize; } .cls-row b { text-align: right; }

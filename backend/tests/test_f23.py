@@ -77,3 +77,25 @@ def test_site_weather(client, operator, owner):
     assert len(j["days"]) == 5 and "temp" in j["current"] and j["site"]["name"]
     assert client.get("/sites/1/weather", headers=owner).status_code == 403
     assert client.get("/sites/1/weather").status_code == 401
+
+
+def test_data_info(client, operator):
+    j = client.get("/data/info", headers=operator).json()
+    assert "SIMULATED" in j["output"] and j["weather_sources"] and client.get("/data/info").status_code == 401
+
+
+def test_high_loss_warning_present():
+    import inspect
+    from app import services
+    assert "unusually high for dust alone" in inspect.getsource(services.assess)
+
+
+def test_missing_weather_defaults():
+    import pandas as pd
+    from app.features import build_frame
+    from app import config
+    days = pd.date_range("2024-01-01", periods=10)
+    out = [dict(ts=d, measured_kwh=400.0, expected_kwh=None, quality_flag="ok") for d in days]
+    wx = [dict(ts=d, rainfall_mm=None, humidity_pct=None, wind_ms=None, temperature_c=25.0, irradiance_wm2=500.0, pm10=None) for d in days]
+    df = build_frame(out, wx, [], 100.0, dict(config.DEFAULT_CONFIG))
+    assert set(df.attrs["assumed_weather"]) == {"humidity", "wind", "rainfall"} and df["humidity"].notna().all() and df["wind"].notna().all()

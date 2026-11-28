@@ -6,3 +6,6 @@ __pycache__/
 backend/.env
 backend/*.db
 backend/models/
+backend/data_raw/
+backend/runs/
+*.pt

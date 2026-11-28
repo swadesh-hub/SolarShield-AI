@@ -103,6 +103,15 @@ def build_frame(out_rows, weather_rows, cleaning_dates, capacity_kwp, cfg, insta
     nxt = rain.shift(-1)
     if rain_next_override is not None and len(nxt):
         nxt.iloc[-1] = float(rain_next_override)
+    assumed = []
+    for col, default in (('humidity', 50.0), ('wind', 2.0)):
+        if df[col].isna().all():
+            df[col] = default; assumed.append(col)
+    if assumed:
+        df['wind3'] = df['wind']; df['wind7'] = df['wind']
+    if df['rainfall_obs'].isna().all():
+        assumed.append('rainfall')
+    df.attrs['assumed_weather'] = assumed
     df["rain_next_fcst"] = nxt.fillna(0.0)                    # forecast rainfall for the next day
     m = df.index.month.values
     df["month_sin"] = np.sin(2 * np.pi * m / 12)

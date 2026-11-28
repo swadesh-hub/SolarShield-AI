@@ -20,6 +20,7 @@ export default function Home({ onOpen, onGo, onAsk, onTour }) {
   const [series, setSeries] = useState(null)
   const [alerts, setAlerts] = useState(0)
   const [eco, setEco] = useState(null)
+  const [info, setInfo] = useState(null)
   const [range, setRange] = useState('daily')
   const [err, setErr] = useState('')
 
@@ -27,6 +28,7 @@ export default function Home({ onOpen, onGo, onAsk, onTour }) {
     api('/panels').then(p => { setPanels(p); setSel(p[0]?.panel_id ?? null) }).catch(e => setErr(e.message))
     api('/alerts?status=active').then(a => setAlerts(a.length)).catch(() => {})
     api('/eco').then(setEco).catch(() => {})
+    api('/data/info').then(setInfo).catch(() => {})
   }, [])
   const panel = panels?.find(p => p.panel_id === sel)
   useEffect(() => { if (panel) { setSeries(null); api(`/panels/${panel.panel_id}/series?days=365`).then(setSeries).catch(() => setSeries([])) } }, [sel]) // eslint-disable-line
@@ -128,6 +130,7 @@ export default function Home({ onOpen, onGo, onAsk, onTour }) {
                 <td><span className={`hbadge dark ${tone}`}><i />{lab}</span></td><td>{(ACTION[p.decision] || ACTION.insufficient_data)[0]}</td></tr>)
           })}</tbody></table></div>
         <p className="muted small">All loss figures are estimates worked out from your power readings and the weather, not direct dust measurements.</p>
+        {info && <p className="muted small datanote">📊 <b>Data:</b> {info.site_notes?.[panel.site_id] || `${info.note} ${info.output}`}</p>}
       </section>
     </div>
   )

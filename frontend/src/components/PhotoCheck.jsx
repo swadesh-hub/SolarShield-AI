@@ -108,8 +108,8 @@ export default function PhotoCheck({ panels, onAsk }) {
   )
 }
 
-const LABEL = { dust: 'Dust / soiling', bird_droppings: 'Bird droppings', crack: 'Glass / cell crack', hotspot: 'Hotspot' }
-const ICON = { dust: '🌫', bird_droppings: '🐦', crack: '⚡', hotspot: '🔥' }
+const LABEL = { dust: 'Dust / soiling', bird_droppings: 'Bird droppings', crack: 'Glass / cell crack', hotspot: 'Hotspot', physical_damage: 'Physical damage', electrical_damage: 'Electrical damage', snow: 'Snow cover' }
+const ICON = { dust: '🌫', bird_droppings: '🐦', crack: '⚡', hotspot: '🔥', physical_damage: '💥', electrical_damage: '🔥', snow: '❄️' }
 
 function HealthCard({ hc, src, view, setView, showHeat }) {
   const tone = hc.score >= 85 ? 'low' : hc.score >= 70 ? 'low' : hc.score >= 50 ? 'medium' : 'high'
@@ -118,7 +118,7 @@ function HealthCard({ hc, src, view, setView, showHeat }) {
   return (
     <section className={`card hero r-${tone}`} aria-label="Panel health">
       <div className="row between wrap center"><h3>Panel health check</h3>
-        <div className="row gap center"><Badge tone={hc.engine === 'yolo11' ? 'ok' : 'warn'}>Engine: {hc.engine === 'yolo11' ? 'YOLOv11' : 'heuristic (no trained YOLO weights)'}</Badge>
+        <div className="row gap center"><Badge tone={hc.engine === 'heuristic' ? 'warn' : 'ok'}>Engine: {{ yolo11: 'YOLOv11 detector', 'yolo11-cls': 'YOLOv11 classifier (trained)', heuristic: 'basic colour check (no trained model)' }[hc.engine]}</Badge>
           <div className="seg" role="group" aria-label="Image view">{views.map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}</div></div></div>
       <div className="photo-res">
         <img className="photo" src={src[view] || src.orig} alt="Analysed panel photo" />
@@ -132,10 +132,11 @@ function HealthCard({ hc, src, view, setView, showHeat }) {
           <div className="pen">{Object.entries(hc.penalties).filter(([, v]) => v > 0).map(([k, v]) => <span key={k}>{ICON[k]} −{v}</span>)}</div>
         </div>
       </div>
+      {hc.classifier && <div className="cls"><small className="muted">What the AI sees in this photo</small>{Object.entries(hc.classifier.probs).slice(0, 4).map(([k, v]) => <div key={k} className="cls-row"><span>{k.replace('-', ' ')}</span><div className="cmp-track"><i style={{ width: v * 100 + '%', background: k === 'clean' ? 'var(--c-ok)' : 'var(--c-heat)' }} /></div><b>{Math.round(v * 100)}%</b></div>)}</div>}
       {hc.defects.length === 0 ? <p className="okline">✔ No defects detected in this photo.</p> : (
         <ul className="defects">{hc.defects.map((d, i) => (
           <li key={i} className={`sev-${d.severity}`}><span className="dicon" aria-hidden>{ICON[d.type]}</span>
-            <div><b>{LABEL[d.type]}</b> <Badge tone={d.severity === 'high' ? 'bad' : d.severity === 'medium' ? 'warn' : ''}>{d.severity} severity</Badge> <small className="muted">· {d.area_pct}% of image · conf {Math.round(d.confidence * 100)}%</small>
+            <div><b>{LABEL[d.type]}</b> <Badge tone={d.severity === 'high' ? 'bad' : d.severity === 'medium' ? 'warn' : ''}>{d.severity} severity</Badge> <small className="muted">· {d.area_pct != null ? `${d.area_pct}% of image · ` : ''}confidence {Math.round(d.confidence * 100)}%</small>
               <div className="muted small">{d.action}</div></div></li>))}</ul>)}
       {hc.notes.map((n, i) => <p key={i} className="muted small">ⓘ {n}</p>)}
       <p className="muted small">🛈 {hc.disclaimer}</p>
