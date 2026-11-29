@@ -1,5 +1,5 @@
 """Core business logic shared by the API, the AI assistant and the seed/training scripts."""
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import numpy as np
 import httpx
@@ -67,7 +67,7 @@ def rain_forecast(site: Site, as_of: date, days=14):
 
 
 def _alert(db, panel_id, typ, msg):
-    since = datetime.utcnow() - timedelta(hours=20)
+    since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=20)
     ex = db.query(Alert).filter(Alert.panel_id == panel_id, Alert.type == typ, Alert.status == "active", Alert.ts >= since).first()
     if not ex:
         db.add(Alert(panel_id=panel_id, type=typ, message=msg, status="active"))

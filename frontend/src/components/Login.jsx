@@ -5,7 +5,6 @@ import { Err } from './Common.jsx'
 const DEMO = [
   ['Plant Operator', 'operator@solarshield.ai', 'operator123'],
   ['Maintenance', 'maintenance@solarshield.ai', 'maint123'],
-  ['Manager', 'manager@solarshield.ai', 'manager123'],
   ['Rooftop Owner', 'owner@solarshield.ai', 'owner123'],
   ['Admin', 'admin@solarshield.ai', 'admin123'],
 ]

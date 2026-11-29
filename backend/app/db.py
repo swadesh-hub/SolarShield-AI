@@ -1,5 +1,9 @@
 """Relational data model (SRS section 6.1). SQLite for development, MySQL for deployment (NFR-12)."""
-from datetime import datetime
+from datetime import datetime, timezone
+
+
+def utcnow():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 from sqlalchemy import (create_engine, Column, Integer, Float, String, DateTime, Date, ForeignKey, Text,
                         Index, Boolean)
 from sqlalchemy.orm import declarative_base, sessionmaker
@@ -18,7 +22,7 @@ class User(Base):
     email = Column(String(190), unique=True, nullable=False)
     password_hash = Column(String(200), nullable=False)
     role = Column(String(20), nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
 
 
 class Site(Base):
@@ -71,7 +75,7 @@ class Prediction(Base):
     __tablename__ = "predictions"
     id = Column(Integer, primary_key=True)
     panel_id = Column(Integer, ForeignKey("panels.panel_id"), nullable=False)
-    ts = Column(DateTime, default=datetime.utcnow)
+    ts = Column(DateTime, default=utcnow)
     for_date = Column(Date)
     predicted_loss_pct = Column(Float)
     risk_class = Column(String(10))
@@ -96,7 +100,7 @@ class CleaningEvent(Base):
     type = Column(String(20), nullable=False)
     cost_rs = Column(Float, nullable=False)
     recorded_by = Column(Integer, ForeignKey("users.user_id"), nullable=True)
-    recorded_at = Column(DateTime, default=datetime.utcnow)
+    recorded_at = Column(DateTime, default=utcnow)
     __table_args__ = (Index("ix_clean_panel_date", "panel_id", "date"),)
 
 
@@ -114,7 +118,7 @@ class CostConfig(Base):
     rain_threshold_mm = Column(Float, nullable=False)
     min_quality = Column(Float, nullable=False, default=0.5)
     low_irradiance_wm2 = Column(Float, nullable=False, default=200)
-    valid_from = Column(DateTime, default=datetime.utcnow)
+    valid_from = Column(DateTime, default=utcnow)
     changed_by = Column(Integer, ForeignKey("users.user_id"), nullable=True)
 
 
@@ -122,7 +126,7 @@ class Alert(Base):
     __tablename__ = "alerts"
     id = Column(Integer, primary_key=True)
     panel_id = Column(Integer, ForeignKey("panels.panel_id"), nullable=False)
-    ts = Column(DateTime, default=datetime.utcnow)
+    ts = Column(DateTime, default=utcnow)
     type = Column(String(30))
     message = Column(Text)
     status = Column(String(15), default="active")

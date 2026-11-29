@@ -60,7 +60,7 @@ npm run dev                                   # http://localhost:5173  (proxies 
 cd backend && python -m pytest tests -q
 ```
 
-Demo logins (change before real use): `operator@solarshield.ai / operator123`, `maintenance@… / maint123`, `manager@… / manager123`, `owner@… / owner123`, `admin@… / admin123`.
+Demo logins (change before real use): `operator@solarshield.ai / operator123`, `maintenance@… / maint123`, `owner@… / owner123`, `admin@… / admin123`.
 
 ## AI assistant ("Ask AI" button, bottom-right)
 Answers questions about the selected panel (clean or wait and why, risk, break-even, rain, data quality, model accuracy, how to record cleanings / upload data), grounded in the panel's live recommendation and configuration.

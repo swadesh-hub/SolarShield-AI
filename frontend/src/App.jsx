@@ -21,7 +21,6 @@ const NAV = [
   ['care', 'Alerts & cleaning log', 'bell', 'Problems that need a look, and a record of every cleaning'],
 ]
 const EXTRA = { settings: ['Settings', 'Costs and limits used for the cleaning advice'], detail: [null, 'Everything about this panel, one question at a time'] }
-const PALETTES = ['brand', 'sunrise', 'ocean', 'forest', 'violet']
 
 export default function App() {
   const [user, setUser] = useState(() => session.get()?.user || null)
@@ -33,8 +32,8 @@ export default function App() {
   const [prefill, setPrefill] = useState(null)
   const [menu, setMenu] = useState(false)
   const [tour, setTour] = useState(false)
-  const [theme, setTheme] = useState(() => { try { return localStorage.getItem('ss_theme') || '' } catch { return '' } })
-  const [palette, setPalette] = useState(() => { try { return localStorage.getItem('ss_palette') || 'brand' } catch { return 'brand' } })
+  const [theme] = useState(() => { try { return localStorage.getItem('ss_theme') || '' } catch { return '' } })
+  const [palette] = useState('brand')
 
   useEffect(() => { document.documentElement.dataset.palette = palette; try { localStorage.setItem('ss_palette', palette) } catch { /* ignore */ } }, [palette])
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('ss_theme', theme) } catch { /* ignore */ } }, [theme])
@@ -52,8 +51,6 @@ export default function App() {
   const cur = NAV.find(n => n[0] === page)
   const title = page === 'detail' ? panel?.name : cur ? cur[1] : EXTRA[page]?.[0]
   const sub = cur ? cur[3] : EXTRA[page]?.[1]
-  const cyclePalette = () => setPalette(p => PALETTES[(PALETTES.indexOf(p) + 1) % PALETTES.length])
-  const dark = theme === 'dark' || (theme === '' && window.matchMedia?.('(prefers-color-scheme: dark)').matches)
 
   return (
     <ToastProvider>
@@ -69,8 +66,6 @@ export default function App() {
             <div className="nav3-bot">
               <button className={page === 'settings' ? 'on' : ''} onClick={() => go('settings')}><Icon name="sliders" /><span>Settings</span></button>
               <div className="tools3">
-                <button onClick={cyclePalette} title={`Colour palette: ${palette}`} aria-label={`Change colour palette, now ${palette}`}><span className={`sw sw-${palette} on`} /></button>
-                <button onClick={() => setTheme(dark ? 'light' : 'dark')} title="Dark / light" aria-label="Toggle dark mode"><Icon name="moon" size={18} /></button>
                 <button onClick={() => setTour(true)} title="Take the tour" aria-label="Take the guided tour"><b>?</b></button>
               </div>
             </div>

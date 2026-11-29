@@ -2,7 +2,7 @@
 import csv
 import io
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional, Dict, List
 import numpy as np
 import pandas as pd
@@ -328,7 +328,7 @@ def put_costs(req: CostReq, db: Session = Depends(get_db), u: User = Depends(sec
         raise HTTPException(403, "You do not have access to this site")
     if req.risk_low_pct >= req.risk_high_pct:
         raise HTTPException(400, {"message": "Validation error", "errors": [{"field": "risk_low_pct", "message": "must be lower than risk_high_pct"}]})
-    row = CostConfig(**req.model_dump(), changed_by=u.user_id, valid_from=datetime.utcnow())
+    row = CostConfig(**req.model_dump(), changed_by=u.user_id, valid_from=datetime.now(timezone.utc).replace(tzinfo=None))
     db.add(row)
     db.commit()
     cfg = services.get_config(db, req.site_id)

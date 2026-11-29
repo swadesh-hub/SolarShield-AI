@@ -1,5 +1,5 @@
 """Authentication and role-based access (FR-9.x). bcrypt hashes, JWT bearer tokens with expiry."""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import bcrypt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -23,7 +23,7 @@ def verify_pw(p: str, h: str) -> bool:
 
 
 def make_token(user: User) -> str:
-    exp = datetime.utcnow() + timedelta(minutes=config.TOKEN_MINUTES)
+    exp = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=config.TOKEN_MINUTES)
     return jwt.encode({"sub": str(user.user_id), "role": user.role, "exp": exp}, config.SECRET_KEY, algorithm="HS256")
 
 

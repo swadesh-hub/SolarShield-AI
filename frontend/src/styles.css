@@ -6,13 +6,13 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0f1720; --card: #17222e; --ink: #e8eef4; --muted: #9aa9b8; --line: #28374a; --brand: #6cc4e6;
-    --c-ok: #4cc47f; --c-warn: #e0a83a; --c-bad: #ef6b5b; --c-muted: #7d8ea0; --c-accent: #f0a830; --low: #4cc47f; --med: #e0a83a; --high: #ef6b5b; --shadow: none;
+    --bg: #f7f0e1; --card: #fffaf0; --ink: #2b2417; --muted: #7a6e58; --line: #e6dcc6; --brand: #0f766e;
+    --c-ok: #1a8a4a; --c-warn: #b87500; --c-bad: #c0392b; --c-muted: #8a7f6a; --c-accent: #e08a00; --low: #1a8a4a; --med: #b87500; --high: #c0392b; --shadow: none;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0f1720; --card: #17222e; --ink: #e8eef4; --muted: #9aa9b8; --line: #28374a; --brand: #6cc4e6;
-  --c-ok: #4cc47f; --c-warn: #e0a83a; --c-bad: #ef6b5b; --c-muted: #7d8ea0; --c-accent: #f0a830; --low: #4cc47f; --med: #e0a83a; --high: #ef6b5b; --shadow: none;
+  --bg: #f7f0e1; --card: #fffaf0; --ink: #2b2417; --muted: #7a6e58; --line: #e6dcc6; --brand: #0f766e;
+  --c-ok: #1a8a4a; --c-warn: #b87500; --c-bad: #c0392b; --c-muted: #8a7f6a; --c-accent: #e08a00; --low: #1a8a4a; --med: #b87500; --high: #c0392b; --shadow: none;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -124,17 +124,9 @@ input[type=range] { width: 100%; padding: 0; accent-color: var(--brand); }
 :root[data-palette="forest"] { --brand: #2b8a3e; --brand-2: #94d82d; --brand-ink: #ffffff; --hero-a: #e9f7e4; --hero-b: #f3fadc; --tint: #f4fbef; }
 :root[data-palette="violet"] { --brand: #6741d9; --brand-2: #f06595; --brand-ink: #ffffff; --hero-a: #efe9ff; --hero-b: #ffe6f0; --tint: #f7f3ff; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --hero-a: #22262f; --hero-b: #2a2230; --tint: #1d2733; }
-  :root:not([data-theme="light"])[data-palette="sunrise"] { --brand: #ff922b; --brand-2: #ffd43b; --brand-ink: #1a1206; }
-  :root:not([data-theme="light"])[data-palette="ocean"]  { --brand: #4dabf7; --brand-2: #38d9a9; --brand-ink: #06161f; }
-  :root:not([data-theme="light"])[data-palette="forest"] { --brand: #69db7c; --brand-2: #c0eb75; --brand-ink: #08170b; }
-  :root:not([data-theme="light"])[data-palette="violet"] { --brand: #b197fc; --brand-2: #faa2c1; --brand-ink: #130c26; }
+  :root:not([data-theme="light"]) { --hero-a: #fbeed0; --hero-b: #f6e1c3; --tint: #faf3e3; }
 }
-:root[data-theme="dark"] { --hero-a: #22262f; --hero-b: #2a2230; --tint: #1d2733; }
-:root[data-theme="dark"][data-palette="sunrise"] { --brand: #ff922b; --brand-2: #ffd43b; --brand-ink: #1a1206; }
-:root[data-theme="dark"][data-palette="ocean"]  { --brand: #4dabf7; --brand-2: #38d9a9; --brand-ink: #06161f; }
-:root[data-theme="dark"][data-palette="forest"] { --brand: #69db7c; --brand-2: #c0eb75; --brand-ink: #08170b; }
-:root[data-theme="dark"][data-palette="violet"] { --brand: #b197fc; --brand-2: #faa2c1; --brand-ink: #130c26; }
+:root[data-theme="dark"] { --hero-a: #fbeed0; --hero-b: #f6e1c3; --tint: #faf3e3; }
 
 body { background: linear-gradient(180deg, var(--tint) 0, var(--bg) 320px) no-repeat, var(--bg); }
 .top { background: linear-gradient(100deg, var(--brand), var(--brand-2)); border-bottom: none; color: var(--brand-ink); }
@@ -199,18 +191,18 @@ h2 { background: linear-gradient(100deg, var(--brand), var(--brand-2)); -webkit-
 .dicon { font-size: 22px; }
 
 /* ---- logo + brand palette (navy #0b2a6b / orange #f7931e, from the logo) ---- */
-:root[data-palette="brand"] { --brand: #0b2a6b; --brand-2: #f7931e; --brand-ink: #ffffff; --hero-a: #e8eefb; --hero-b: #fff0dc; --tint: #f3f6fd; }
-:root:not([data-theme="light"])[data-palette="brand"], :root[data-theme="dark"][data-palette="brand"] { --brand: #7da2ff; --brand-2: #ffb454; --brand-ink: #0a1230; }
-@media not (prefers-color-scheme: dark) { :root:not([data-theme="dark"])[data-palette="brand"] { --brand: #0b2a6b; --brand-2: #f7931e; --brand-ink: #ffffff; } }
-.sw-brand { background: linear-gradient(135deg, #0b2a6b 50%, #f7931e 50%); }
+:root[data-palette="brand"] { --brand: #0f766e; --brand-2: #f59e0b; --brand-ink: #ffffff; --hero-a: #dff5f1; --hero-b: #fff3d6; --tint: #f1faf8; }
+:root:not([data-theme="light"])[data-palette="brand"], :root[data-theme="dark"][data-palette="brand"] { --brand: #0f766e; --brand-2: #f59e0b; --brand-ink: #ffffff; }
+@media not (prefers-color-scheme: dark) { :root:not([data-theme="dark"])[data-palette="brand"] { --brand: #0f766e; --brand-2: #f59e0b; --brand-ink: #ffffff; } }
+.sw-brand { background: linear-gradient(135deg, #0f766e 50%, #f59e0b 50%); }
 .brand { display: inline-flex; align-items: center; background: #fff; border-radius: 10px; padding: 3px 10px; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
 .brand img { height: 36px; width: auto; display: block; }
 .login-logo { width: 100%; max-width: 280px; margin: 0 auto 4px; display: block; }
 
 /* =================== v2 layout: sidebar app shell =================== */
 :root { --c-heat: #e8590c; --c-dust: #a67c52; --c-rain: #74c0fc; --c-rain-hi: #1c64f2; --side: color-mix(in srgb, var(--brand) 88%, #000); --side-ink: #fff; }
-:root[data-theme="dark"] { --c-rain: #4dabf7; --c-rain-hi: #74a8ff; --side: color-mix(in srgb, var(--brand) 22%, #0b1118); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-rain: #4dabf7; --c-rain-hi: #74a8ff; --side: color-mix(in srgb, var(--brand) 22%, #0b1118); } }
+:root[data-theme="dark"] { --c-rain: #74c0fc; --c-rain-hi: #1c64f2; --side: color-mix(in srgb, var(--brand) 88%, #000); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-rain: #74c0fc; --c-rain-hi: #1c64f2; --side: color-mix(in srgb, var(--brand) 88%, #000); } }
 
 .app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
 .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 14px; padding: 16px 12px; color: var(--side-ink);
@@ -317,12 +309,12 @@ button.kpi:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(0, 0
 /* =====================================================================
    v3 - EnerSol-style: neutral rounded app frame, pill nav, icon rail, glass cards
    ===================================================================== */
-:root { --page: #b4b6bb; --bg: #f1f1f3; --card: #ffffff; --line: #ececef; --chip: #efeff2; --ink: #14161a; --muted: #6b7078;
-  --pill-on-bg: #ffffff; --pill-on-ink: #14161a; --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 6px 18px rgba(16, 24, 40, .04); --ink-btn: #14161a; --ink-btn-fg: #ffffff; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --page: #07080a; --bg: #16181b; --card: #202327; --line: #2d3137; --chip: #2a2d33; --ink: #eceef1; --muted: #9aa0a8;
-  --pill-on-bg: #eceef1; --pill-on-ink: #14161a; --shadow: none; --ink-btn: #eceef1; --ink-btn-fg: #14161a; } }
-:root[data-theme="dark"] { --page: #07080a; --bg: #16181b; --card: #202327; --line: #2d3137; --chip: #2a2d33; --ink: #eceef1; --muted: #9aa0a8;
-  --pill-on-bg: #eceef1; --pill-on-ink: #14161a; --shadow: none; --ink-btn: #eceef1; --ink-btn-fg: #14161a; }
+:root { --page: #cfdedb; --bg: #f3f8f7; --card: #ffffff; --line: #e0eae8; --chip: #e7f0ee; --ink: #10201e; --muted: #5b6e6b;
+  --pill-on-bg: #ffffff; --pill-on-ink: #14161a; --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 6px 18px rgba(16, 24, 40, .04); --ink-btn: #0f766e; --ink-btn-fg: #ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --page: #e8dec7; --bg: #f7f0e1; --card: #fffaf0; --line: #e6dcc6; --chip: #efe6d0; --ink: #2b2417; --muted: #7a6e58;
+  --pill-on-bg: #fffaf0; --pill-on-ink: #2b2417; --shadow: 0 1px 2px rgba(60, 45, 20, .06), 0 6px 18px rgba(60, 45, 20, .05); --ink-btn: #0f766e; --ink-btn-fg: #ffffff; } }
+:root[data-theme="dark"] { --page: #e8dec7; --bg: #f7f0e1; --card: #fffaf0; --line: #e6dcc6; --chip: #efe6d0; --ink: #2b2417; --muted: #7a6e58;
+  --pill-on-bg: #fffaf0; --pill-on-ink: #2b2417; --shadow: 0 1px 2px rgba(60, 45, 20, .06), 0 6px 18px rgba(60, 45, 20, .05); --ink-btn: #0f766e; --ink-btn-fg: #ffffff; }
 
 body { background: var(--page); color: var(--ink); }
 h2 { background: none; -webkit-text-fill-color: initial; color: var(--ink); }
