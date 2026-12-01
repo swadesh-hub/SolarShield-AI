@@ -2,7 +2,7 @@
 
 # SolarShield AI – Predictive Solar Panel Soiling & Maintenance System
 
-Implementation of the SRS v1.0 (release 1.0, pilot array): FastAPI backend + ML engine + React dashboard + **AI assistant**.
+Implementation of the SRS v1.0 (release 1.0, pilot array): FastAPI backend +ML engine + React dashboard + **AI assistant**.
 
 ## Links
 
