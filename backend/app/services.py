@@ -249,3 +249,4 @@ def weather_summary(db: Session, site: Site):
             cloud=None, irradiance=round(irr), label=lab, icon=ic), days=days)
     _wx_cache[site.site_id] = (time.time(), out)
     return out
+    
