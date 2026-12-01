@@ -66,7 +66,7 @@ Demo logins (change before real use): `operator@solarshield.ai / operator123`, `
 Answers questions about the selected panel (clean or wait and why, risk, break-even, rain, data quality, model accuracy, how to record cleanings / upload data), grounded in the panel's live recommendation and configuration.
 * **Without a key** it uses built-in rules over the system's own data – fully offline.
 * **With `ANTHROPIC_API_KEY`** (backend `.env`, never sent to the browser) it uses a Claude model. In that mode the selected panel's data and cost settings are sent to the Anthropic API; leave the key empty to keep everything local.
-* Advisory only; always calls soiling figures *estimates* (NFR-14).
+* Advisory only; always calls soiling figures *estimates* (NFR-14)
 
 ## Photo check & panel health score (extension beyond the SRS)
 Dashboard > **Photo check**: take/upload a photo (normal or thermal) and get a **0-100 Health Score** from four defect types - dust, bird droppings, cracks, hotspots - plus an annotated image, per-defect actions and the usual cost-aware clean/wait decision for the dust part. Scores below 60 raise a "Poor panel health" alert.
