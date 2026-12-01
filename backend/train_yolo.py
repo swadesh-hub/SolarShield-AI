@@ -23,7 +23,7 @@ on its next start (or set YOLO_WEIGHTS=/path/to/weights.pt).
 """
 import argparse
 import shutil
-from pathlib import Path
+from pathlib import Path 
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--data", required=True)
