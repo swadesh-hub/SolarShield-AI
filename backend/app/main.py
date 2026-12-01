@@ -1,7 +1,7 @@
 """SolarShield AI - FastAPI backend (SRS section 7). OpenAPI docs at /docs."""
 import csv
 import io
-import json
+import json  
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional, Dict, List
 import numpy as np
