@@ -124,3 +124,6 @@ pip install -r requirements-yolo.txt
 python train_yolo_cls.py --epochs 15      # about 8 minutes on CPU; writes models/yolo11_solar_cls.pt + models/yolo11_cls_metrics.json
 ```
 Weights and datasets are not stored in the repository (`.gitignore`). Without them the Photo check uses the basic colour/edge detector and says so.
+## Future Scope
+- Real-time IoT sensor integration for live panel monitoring.
+- Automated alert notifications for detected panel defects.
