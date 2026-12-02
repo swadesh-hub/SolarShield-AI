@@ -127,3 +127,4 @@ Weights and datasets are not stored in the repository (`.gitignore`). Without th
 ## Future Scope
 - Real-time IoT sensor integration for live panel monitoring.
 - Automated alert notifications for detected panel defects.
+- Added real-time monitoring support.
